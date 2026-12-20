@@ -1,0 +1,17 @@
+{
+  "name": "obsidian-evidence-loom",
+  "version": "1.0.0",
+  "description": "Zero-CLI manuscript loom bridging literature notes and synthesis directly to submission-ready .docx, .tex, .qmd, and .typ with epistemic meters and Layer 4 provenance gating.",
+  "main": "main.js",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "check": "node --check src/core/loom-core.js && node --check src/main.js",
+    "test": "node --test test/*.test.js",
+    "pii": "node scripts/pii-gate.mjs"
+  },
+  "author": "Asstrole",
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}
