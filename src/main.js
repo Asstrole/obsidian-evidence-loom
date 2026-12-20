@@ -31,7 +31,7 @@ const DEFAULT_SETTINGS = {
   embedAuditMetadata: true,
   commentAuthor: "Evidence Loom",
   referenceYear: 0,
-  themeMode: "oled",
+  themeMode: "follow",
   activeTab: "outline",
   cartOpen: true,
   inspectorOpen: true,
@@ -370,11 +370,12 @@ class EvidenceLoomView extends ItemView {
     const activeTab = this.plugin.settings.activeTab || "outline";
 
     root.addClass("el-cc-root");
-    if (uiTheme === "light") {
-      root.removeClass("is-oled-mode");
+    const themePref = this.plugin.settings.themeMode || "follow";
+    root.removeClass("is-oled-mode");
+    root.removeClass("is-light-mode");
+    if (themePref === "light") {
       root.addClass("is-light-mode");
-    } else {
-      root.removeClass("is-light-mode");
+    } else if (themePref === "oled") {
       root.addClass("is-oled-mode");
     }
 
@@ -412,13 +413,15 @@ class EvidenceLoomView extends ItemView {
       () => this.plugin.runGatedExport("docx"),
       true
     );
+    const curPref = this.plugin.settings.themeMode || "follow";
     const themeBtn = actions.createEl("button", {
       cls: "el-btn el-btn-sm",
-      text: uiTheme === "light" ? "OLED" : "Light",
+      text: curPref === "follow" ? "OLED" : curPref === "oled" ? "Light" : "Theme",
     });
-    setObsTip(themeBtn, "Toggle OLED near-black (#05070a) and Light mode");
+    setObsTip(themeBtn, "Cycle Obsidian native theme, optional OLED (#05070a), and Light mode");
     themeBtn.addEventListener("click", async () => {
-      this.plugin.settings.themeMode = uiTheme === "light" ? "oled" : "light";
+      this.plugin.settings.themeMode =
+        curPref === "follow" ? "oled" : curPref === "oled" ? "light" : "follow";
       await this.plugin.saveState();
       this.render();
     });
@@ -1415,7 +1418,7 @@ class EvidenceLoomSettingTab extends PluginSettingTab {
       { id: "minGateScore", name: "Minimum Provenance Gate score", desc: "Minimum Layer 4 audit score (0-100) before export requires override.", type: "slider" },
       { id: "embedAuditMetadata", name: "Embed audit metadata on export", desc: "Attach gate status, score, and override justification to exported manuscripts.", type: "toggle" },
       { id: "commentAuthor", name: "Word comment author", desc: "Author name stored on generated Word margin comments.", type: "text" },
-      { id: "themeMode", name: "Workspace theme", desc: "Default OLED near-black (#05070a) or Light mode.", type: "dropdown" },
+      { id: "themeMode", name: "Workspace theme", desc: "Follow Obsidian theme (default), optional OLED (#05070a), or Light mode.", type: "dropdown" },
     ];
   }
 
@@ -1934,11 +1937,31 @@ class EvidenceLoomPlugin extends Plugin {
     const o = opts || {};
     const reg = this.getSuiteRegistry();
     const prov = reg && typeof reg.getPlugin === "function" ? reg.getPlugin("citation-provenance") : null;
+    const directProv =
+      this.app &&
+      this.app.plugins &&
+      typeof this.app.plugins.getPlugin === "function"
+        ? this.app.plugins.getPlugin("citation-provenance")
+        : null;
+    const auditFn =
+      prov && typeof prov.auditActiveDraft === "function"
+        ? (f) => prov.auditActiveDraft(f)
+        : directProv && typeof directProv.auditActiveDraft === "function"
+        ? (f) => directProv.auditActiveDraft(f)
+        : directProv && typeof directProv.runAudit === "function"
+        ? (f) => directProv.runAudit(f)
+        : null;
+    const histFn =
+      prov && typeof prov.getLastAuditForFile === "function"
+        ? (p) => prov.getLastAuditForFile(p)
+        : directProv && directProv.auditHistory && typeof directProv.auditHistory.get === "function"
+        ? (p) => directProv.auditHistory.get(p) || null
+        : null;
     const assignedItems = this.getAssignedItems();
     let auditResult = null;
     let layer4Connected = false;
 
-    if (prov && typeof prov.auditActiveDraft === "function") {
+    if (auditFn) {
       layer4Connected = true;
       try {
         const stagingMd = core.emitOutlineMarkdown(this.state.outline, this.state.evidenceById, {
@@ -1949,9 +1972,9 @@ class EvidenceLoomPlugin extends Plugin {
         const stageDir = await this.ensureFolder(this.settings.stagingFolder || "_Manuscripts/_Loom_Staging");
         const stagePath = normalizePath(`${stageDir}/loom-staging-draft.md`);
         const stageFile = await this.writeVaultText(stagePath, stagingMd);
-        auditResult = await prov.auditActiveDraft(stageFile);
-        if (!auditResult && typeof prov.getLastAuditForFile === "function") {
-          const hist = prov.getLastAuditForFile(stageFile.path);
+        auditResult = await auditFn(stageFile);
+        if (!auditResult && histFn) {
+          const hist = histFn(stageFile.path);
           if (hist && hist.audit) {
             auditResult = Object.assign({}, hist.audit, { shield: hist.shield || null });
           }

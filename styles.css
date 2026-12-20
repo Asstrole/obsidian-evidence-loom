@@ -1,15 +1,15 @@
 /* Evidence Loom (Layer 3.5) — Asstrole Researcher Suite Bento & Command Center Styles */
-/* OLED #05070a dark default with Light toggle and clean print output. */
+/* Inherits Obsidian native theme tokens by default; optional OLED #05070a & Light overrides. */
 
 .el-cc-root {
-  --el-bg: #05070a;
-  --el-surface: #0b101b;
-  --el-panel: #111827;
-  --el-panel-alt: #162033;
-  --el-border: #24324a;
-  --el-text: #f1f5f9;
-  --el-muted: #94a3b8;
-  --el-faint: #64748b;
+  --el-bg: var(--background-primary);
+  --el-surface: var(--background-secondary);
+  --el-panel: var(--background-secondary-alt, var(--background-secondary));
+  --el-panel-alt: var(--background-primary-alt, var(--background-secondary));
+  --el-border: var(--background-modifier-border);
+  --el-text: var(--text-normal);
+  --el-muted: var(--text-muted);
+  --el-faint: var(--text-faint);
   --el-accent: #fb923c;
   --el-accent-deep: #c2410c;
   --el-ok: #34d399;
@@ -34,8 +34,19 @@
   padding: 12px 14px;
   background: var(--el-bg);
   color: var(--el-text);
-  color-scheme: dark;
   overflow: hidden;
+}
+
+.el-cc-root.is-oled-mode {
+  --el-bg: #05070a;
+  --el-surface: #0b101b;
+  --el-panel: #111827;
+  --el-panel-alt: #162033;
+  --el-border: #24324a;
+  --el-text: #f1f5f9;
+  --el-muted: #94a3b8;
+  --el-faint: #64748b;
+  color-scheme: dark;
 }
 
 .el-cc-root.is-light-mode {
@@ -847,7 +858,9 @@
 .el-cc-table-wrap {
   flex: 0 0 auto;
   max-height: 360px;
-  overflow: auto;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
   border: 1px solid var(--el-border);
   border-radius: 8px;
   background: var(--el-panel);

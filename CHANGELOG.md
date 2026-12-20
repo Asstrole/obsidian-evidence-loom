@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 (2026-12-20)
+
+- **Native Obsidian Theme Consistency:** Switched default `themeMode` from `"oled"` to `"follow"` using Obsidian's native neutral theme variables (`var(--background-primary)`, `var(--background-secondary)`, `var(--background-modifier-border)`, `var(--text-normal)`) so Evidence Loom matches Command Center and sibling Obsidian plugins. Preserved optional OLED `#05070a` (`.is-oled-mode`) and Light mode via the header toggle.
+- **Live Layer 4 Gate Fix:** Added direct `app.plugins.getPlugin("citation-provenance")` fallback when a legacy registry clones a subset of fields without `auditActiveDraft`, eliminating the false `WARN | Layer 4 offline` verdict.
+- **Heatmap Overflow Fix:** Added `overflow-x: auto; max-width: 100%;` on `.el-cc-table-wrap` so Slot `9` never clips on narrow split panes.
+
 ## 1.0.0 (2026-12-20)
 
 - Initial public release of **Evidence Loom** (Layer 3.5 of the Asstrole Researcher Suite).

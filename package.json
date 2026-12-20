@@ -1,6 +1,6 @@
 {
   "name": "obsidian-evidence-loom",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-CLI manuscript loom bridging literature notes and synthesis directly to submission-ready .docx, .tex, .qmd, and .typ with epistemic meters and Layer 4 provenance gating.",
   "main": "main.js",
   "scripts": {
