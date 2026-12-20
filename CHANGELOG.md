@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 (2026-12-20)
+
+- **Root Theme Background Specificity Fix (`styles.css`):** Raised selector specificity to `.workspace-leaf-content .view-content.el-cc-root` (including `.is-oled-mode` and `.is-light-mode`, with zero `!important`) so toggling between Obsidian native, OLED `#05070a`, and Light `#f8fafc` updates the root workspace background instead of being overridden by Obsidian's `.view-content` rule.
+
 ## 1.0.1 (2026-12-20)
 
 - **Native Obsidian Theme Consistency:** Switched default `themeMode` from `"oled"` to `"follow"` using Obsidian's native neutral theme variables (`var(--background-primary)`, `var(--background-secondary)`, `var(--background-modifier-border)`, `var(--text-normal)`) so Evidence Loom matches Command Center and sibling Obsidian plugins. Preserved optional OLED `#05070a` (`.is-oled-mode`) and Light mode via the header toggle.

@@ -1,6 +1,7 @@
 /* Evidence Loom (Layer 3.5) — Asstrole Researcher Suite Bento & Command Center Styles */
 /* Inherits Obsidian native theme tokens by default; optional OLED #05070a & Light overrides. */
 
+.workspace-leaf-content .view-content.el-cc-root,
 .el-cc-root {
   --el-bg: var(--background-primary);
   --el-surface: var(--background-secondary);
@@ -32,11 +33,13 @@
   min-height: 0;
   gap: 10px;
   padding: 12px 14px;
+  background-color: var(--el-bg);
   background: var(--el-bg);
   color: var(--el-text);
   overflow: hidden;
 }
 
+.workspace-leaf-content .view-content.el-cc-root.is-oled-mode,
 .el-cc-root.is-oled-mode {
   --el-bg: #05070a;
   --el-surface: #0b101b;
@@ -49,6 +52,7 @@
   color-scheme: dark;
 }
 
+.workspace-leaf-content .view-content.el-cc-root.is-light-mode,
 .el-cc-root.is-light-mode {
   --el-bg: #f8fafc;
   --el-surface: #ffffff;
@@ -1197,6 +1201,7 @@
 }
 
 @media print {
+  .workspace-leaf-content .view-content.el-cc-root,
   .el-cc-root {
     background: #ffffff;
     color: #000000;
