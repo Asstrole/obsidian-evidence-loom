@@ -1,5 +1,61 @@
 # Changelog
 
+## [1.4.0] - 2026-12-25
+
+- **Precision-Instrument UIX, Unified `--aa-uh-*` Headers, `Apps ▾` Floating Docks, Multi-Window Menu Guard & Capture Cart v2 (`2026-12-25` Public Beta):** Shipped fail-closed IRB scrubbing across `state.items`/filenames/`commentAuthor`/`overrideReason`, popout-safe inline dialogs, and Light-Mode AA contrast polish; standardized single-source `--aa-uh-*` headers (`76×46` workspace/modal & `56×34` sidebar Bento graphics, micro `L0–L5` stage pills, `[BETA]` badge, `2px` `:focus-visible` rings, `@media (prefers-reduced-motion: reduce)`, and WCAG AA Light-Mode tokens), `0.00px` right-sidebar tab-switch geometry with accessible `<button>` `Apps ▾` / `Apps ▴` sticky ON/OFF floating companion toggles (`aria-pressed`, off-screen tab auto-hide, `z-index: 45`), proper Obsidian `--layer-modal`/`--layer-notice` overlay stacking (`54` Cart Drawer / `56` `👁️ 1:1` Lightbox), ref-counted multi-window Wayland/Electron right-click menu focus & tab-close dismissal guard, and Capture Cart v2 (`170+`-selector multi-window `body.ao-privacy-veil-active` zero-leak Privacy Veil, reactive ES6 `Proxy` cross-window `[🛒 N]` sync, `⚠️ Unredacted` guard + batch `✨ Smart Black-out (N)`, `⊞ 2-Col` Grid, `▲/▼` step reorder, breakout-neutralized reports, and fail-closed `8`-way `irb-shield-core.js` egress with pre-fold `__proto__`/`constructor`/`prototype` key guards).
+- **Wave 2 & Step 10 IRB Shield, LaTeX/Typst/BibTeX Compiler & Popout Hardening (`Battery 02`):** Enforced direct fail-closed disk IRB check FIRST + expanded R&R rebuttal & manuscript outline IRB scrubbing (`reviewer`, `sectionRef`, `manuscriptDiff`, `items`, `title`, `author`, `sourceTitle`, `commentAuthor`), fixed `compileLatex` `\citep` (for `natbib`), BibTeX `\`, `_`, `$`, `^`, `~` escaping, Typst `//`/`/*` comment escaping, Quarto YAML scalar quoting, monotonic SVG `<defs>` UIDs, forwarded `hostDoc`/`sourceEl` through `EvidenceLoomQuickGuideModal` & host-doc export downloads, wrapped `.aa-cart-redactor-acts` Capture Cart toolbar cleanly, and synced shared Capture Cart 2.0 (`Public Beta`).
+- **Pre-Launch Studio Overhaul, Format Cards, Left-Accented R&R Studio & Share Kit Cart Staging (`Battery 01`):** Redesigned all 5 tabs with edge-accented tracks and 5 visual Format Cards in `Compiler & Export` (`.docx`, `.tex`, `.qmd`, `.typ`, `.bib`/`.md`), made `Assigned` ↔ `+ Assign` pills and `Demo` / `Load Sample R&R` toggles cleanly reversible, added colored left-accented fields & status pills across `R&R Rebuttal`, wired 1-click `L3.5` Share Kit Cart staging, hardened `.docx` `word/document.xml` wrong-file & ZIP-bomb guards, and shipped the 6-tab `Evidence Loom` Dark/Light SVG Visual Studio Guide + Privacy Capture Cart 2.0 (`Public Beta`).
+- **Study Chronicle (`L0 → L5`) & Unified Sidebar UX**: Added end-to-end `Study Chronicle` running reporting, pinnable run memory, surgical sync-zone Overall & Single-Level (`Study L0.md`..`L5.md`) Markdown saves, read-only `Inspect` vs. `Make Active` rollback safety, `🟢/🟠/⚫` project status lights with Library Sentinel `auto/on/off` staleness watch, toggleable Cross-App Zotero ↔ Obsidian sync, default-ON per-vault Study Chronicle isolation in Vault Fleet Sync, bold Orb-violet `?` help icons, Stethoscope Suite Doctor icons, and narrow-sidebar wrapping headers.
+
+### Added
+- **Interactive `$0.00` Demo Workspace (`Load Demo` / `Clear Demo`):** Loads 12 synthetic evidence cards across `§2.1–§2.5` in memory without modifying real vault files.
+- **Peer-Review R&R Rebuttal Studio (`R&R Rebuttal` tab):** Parses pasted decision letters and Word `.docx` margin comments into Critique Cards with 1-click evidence linking, Layer 4 provenance checks, and OOXML Response-to-Reviewers `.docx` compilation.
+- **IRB-Safe Egress Scrubbing, Right-Aligned Header Branding & `L3.5 · DRAFTING` Stage Pill:** Automatic Qualitative Studio IRB pseudonym scrubbing before compilation, right-aligned Aporia Atelier branding next to the suite launcher bar, and 3-tab purple `?` Quick Guide.
+- **UI Performance, Responsive Single-Row Header & Light Mode Contrast:** Collapsed 18× `.filter()` calls into a single `O(N)` pass with `110ms` debounced cart search, synced pre-compiled `irb-shield-core.js`, added `@container` single-row header protection, made `L3.5 · DRAFTING` stage pills dynamically Light Mode WCAG AA compliant, and added GitHub Actions CI.
+- **Auto-Weaver, Epistemic Readiness Gauge SVG, Quote-Aware YAML Authors & Multi-Signature Compilers (`loom-core.js`, `src/main.js`):** Added `autoWeaveEvidenceIntoOutline` (`✨ Auto-Weave by Slot & Objective`) and `renderEpistemicReadinessGaugeSVG`, quote-aware YAML flow-array author parsing (`["Last, First"]`), plain-text `— p. X` locator stripping on L2 summary quotes, `Array` support in `emitOutlineMarkdown`, and positional `(markdown, items, opts)` support across `compileDocx`/`compileLatex`/`compileQuarto`/`compileTypst`.
+
+
+## [1.3.0] - 2026-12-21
+
+- **`.docx` Advisor Comment Round-Trip Importer (`importDocxCommentsToMarkdown`):** Pure-JS RFC-1951 DEFLATE ZIP reader extracts `word/comments.xml` + `word/document.xml` anchors from advisor-annotated Word files and re-injects `%% [Author]: Comment %%` annotations into vault Markdown drafts with a dry-run diff preview (`AdvisorCommentImportModal`).
+- **Active-Note `.docx` / `.tex` / `.typ` Compiler, Multi-Folder Harvest & `[Gloss]` / `stance` Support:** Compile any active Markdown chapter directly to `.docx`, `.tex`, or `.typ` without creating a Loom board first, harvest multiple folders simultaneously, and preserve frontmatter `stance` and `[Gloss]` fields cleanly.
+- **Dual Top-Right Aporia Atelier Corner Seal:** Added the clickable `28×28` (`24px` vector emblem) top-right corner badge across the Evidence Loom workspace, all modals, and Settings.
+
+## 1.2.3 (2026-12-21)
+
+- **Fix Obsidian 1.15+ Blank Settings Tab (`src/main.js`):** Overrode `renderTab()` to invoke `display()` and added `getElementForDefinition(def)` so Settings Search jumps cleanly to live controls.
+
+## 1.2.2 (2026-12-21)
+
+- **Auto-Growing Section Prose Textarea & Suite Naming:** Raised `.el-prose-textarea` `min-height` to `82px` with auto-grow on render and input so multi-line prose never clips mid-line; updated README badge and suite naming to **Aporia Atelier**.
+
+## 1.2.1 (2026-12-21)
+
+- **Clickable Aporia Atelier Emblem:** Wired `appendElAporiaAtelierMark()` to launch Command Center when Taxonomy Triage is installed.
+
+## 1.1.3 (2026-12-20)
+
+- **Pop-Out Dialog Focus (`src/main.js`):** Auto-focuses the first field (`Section code`) via pop-out window `requestAnimationFrame` when opening the inline **`+ Section`** dialog.
+- **Unified Small Suite Companion Icon Dock (`src/main.js`, `styles.css`):** Added the calm `25×23px` Lucide icon dock beside the title/`v1.1.3` badge (replacing the larger `Command Center` text button) with matching per-plugin dark/light tints and tooltips.
+
+## 1.1.2 (2026-12-20)
+
+- **Reciprocal Command Center Button (`src/main.js`, `styles.css`):** Added `isCommandCenterInstalled()` and `openCommandCenter(tab = "objectives")` (mirroring `Taxonomy Constellation`), placing a subtle sky-accented **`Command Center`** button at the front of the header action row whenever `Taxonomy Triage` is installed.
+
+## 1.1.1 (2026-12-20)
+
+- **QA Bug Fixes (`src/core/loom-core.js`, `src/main.js`, `styles.css`):**
+  - **Search Focus Fix:** Updating `.el-cc-search-input` now refreshes only the Evidence Cart list and counts instead of rebuilding the entire view, keeping cursor focus intact across keystrokes.
+  - **Popout-Native `+ Section` Dialog:** Replaced main-window `Modal` launch with an inline overlay dialog mounted inside `EvidenceLoomView` so `+ Section` stays directly inside popout windows with full Enter/Escape/theme support.
+  - **Compiler Live Preview & `Clean Markdown (.md)`:** Added `compileCleanMarkdown()` (stripping both `[[wikilinks]]` and `%% margin comments %%` while formatting citations and References in the selected CSL style), wired `.docx` Live Preview to update synchronously with the chosen CSL style (`APA 7th` / `Chicago` / `MLA 9th` / `IEEE`).
+  - **Comment Wikilink Stripping & Punctuation Cleanup:** `preprocessMarkdown()` now strips wikilinks inside extracted `%% ... %%` comments across `.docx`, `.tex`, `.qmd`, `.typ`, and `.md`, and fixes stray double periods (`rubric..`) after inline comment extraction.
+  - **Typst & LaTeX Exporter Fixes:** Converted Markdown `*italic*`, `**bold**`, and `->` into native Typst `_italic_`, `*bold*`, and `→` (zero literal `\*`/`\*\*`/`-\>`), and moved inline comments onto trailing `//` / `%` lines so `#quote[...]` and `\end{quote}` never break.
+- **UI Polish:** Fixed Light-mode `<input>` field colors, widened Author/Lab diversity bars with tooltips, added matching 4-bar breakdown to `Retraction Safety`, removed stray 12-o'clock dot on empty score rings, refined `Pre-Submission Gate` local-preview heading & `Outline Coverage Matrix` subtitle, added `v1.1.1` header badge, shortened search placeholder, and cleared orphaned Obsidian tooltips on re-render.
+
+## 1.1.0 (2026-12-20)
+
+- **Zotero Desk (Layer 0) Integration (`src/main.js`):** Added `L0` (`Zotero Desk`) live suite connection badge in the header status strip, non-destructive metadata hydration (`zoteroItemKey`, `year`, `workTitle`) from `taxonomy-zotero-sync` during `harvestVaultEvidence()`, and compact **`Open Note`** / **`Open PDF`** buttons inside the Quote Inspector header (launching PDFs straight into Zotero Desk's in-tab PDF Reader at the cited page).
+
 ## 1.0.2 (2026-12-20)
 
 - **Root Theme Background Specificity Fix (`styles.css`):** Raised selector specificity to `.workspace-leaf-content .view-content.el-cc-root` (including `.is-oled-mode` and `.is-light-mode`, with zero `!important`) so toggling between Obsidian native, OLED `#05070a`, and Light `#f8fafc` updates the root workspace background instead of being overridden by Obsidian's `.view-content` rule.
@@ -12,7 +68,7 @@
 
 ## 1.0.0 (2026-12-20)
 
-- Initial public release of **Evidence Loom** (Layer 3.5 of the Asstrole Researcher Suite).
+- Initial public release of **Evidence Loom** (Layer 3.5 of the Aporia Atelier Scholarly Research Suite).
 - Added pure-JS zero-DOM core engine (`src/core/loom-core.js`):
   - Outline management and quote / Dialectical Pair / Constellation bridge assignment (`§2.1`–`§2.5` starter outline).
   - Pre-drafting epistemic meters: Shannon & Inverse Simpson `N_eff` author/lab diversity, stance ratio with echo-chamber alert, recency buckets + median/IQR age, retraction safety, and 9-slot objective coverage heatmap.

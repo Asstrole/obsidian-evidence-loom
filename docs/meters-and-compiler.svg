@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 310" width="920" height="310" role="img" aria-label="Evidence Loom Epistemic Meters, Pre-Submission Gate, and Pure-JS Manuscript Compiler">
+  <defs>
+    <linearGradient id="el-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070b12"/>
+      <stop offset="1" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="el-copper" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ea580c"/>
+      <stop offset="1" stop-color="#fb923c"/>
+    </linearGradient>
+  </defs>
+  <rect width="920" height="310" rx="14" fill="url(#el-bg)" stroke="#24324a" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <rect x="20" y="16" width="880" height="44" rx="9" fill="#0f172a" stroke="#24324a"/>
+  <circle cx="42" cy="38" r="8" fill="#fb923c"/>
+  <text x="58" y="34" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700">Evidence Loom (Layer 3.5) — Pre-Drafting Epistemic Meters &amp; Zero-CLI Pure-JS Compiler</text>
+  <text x="58" y="50" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11">100% offline · Mobile &amp; Desktop safe · No Pandoc · Native OOXML .docx comments + Zotero CSL field codes</text>
+  <rect x="766" y="26" width="120" height="24" rx="12" fill="#1e1b4b" stroke="#7c3aed"/>
+  <text x="826" y="42" text-anchor="middle" fill="#c4b5fd" font-family="system-ui, -apple-system, sans-serif" font-size="10" font-weight="700">APORIA ATELIER</text>
+
+  <!-- Card 1: Epistemic Meters -->
+  <rect x="20" y="76" width="276" height="214" rx="11" fill="#0f172a" stroke="#fb923c" stroke-opacity="0.55"/>
+  <text x="36" y="100" fill="#fb923c" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.8">1 · EPISTEMIC METERS</text>
+  <text x="36" y="120" fill="#f1f5f9" font-family="system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="700">Diversity, Stance &amp; Coverage</text>
+
+  <text x="36" y="146" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="11">Shannon / Simpson Author N_eff</text>
+  <rect x="36" y="153" width="240" height="8" rx="4" fill="#1e293b"/>
+  <rect x="36" y="153" width="198" height="8" rx="4" fill="#34d399"/>
+  <text x="276" y="146" text-anchor="end" fill="#6ee7b7" font-family="monospace" font-size="11" font-weight="700">7.4 labs</text>
+
+  <text x="36" y="182" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="11">Stance Balance (Support / Contrast / Method)</text>
+  <rect x="36" y="189" width="112" height="8" rx="4" fill="#34d399"/>
+  <rect x="151" y="189" width="76" height="8" rx="4" fill="#fb923c"/>
+  <rect x="230" y="189" width="46" height="8" rx="4" fill="#a78bfa"/>
+
+  <text x="36" y="218" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="11">9-Slot Section × Objective Matrix</text>
+  <g transform="translate(36, 228)">
+    <circle cx="10" cy="10" r="6" fill="#FFD400"/>
+    <circle cx="34" cy="10" r="6" fill="#F19837"/>
+    <circle cx="58" cy="10" r="6" fill="#FF6666"/>
+    <circle cx="82" cy="10" r="6" fill="#5FB236"/>
+    <circle cx="106" cy="10" r="6" fill="#2EA8E5"/>
+    <circle cx="130" cy="10" r="6" fill="#9956BE"/>
+    <circle cx="154" cy="10" r="6" fill="#E56EEE"/>
+    <circle cx="178" cy="10" r="6" fill="#7E8386"/>
+    <circle cx="202" cy="10" r="6" fill="#FFFFFF" stroke="#64748b"/>
+  </g>
+  <text x="36" y="272" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="10.5">Flags single-lab echo chambers &amp; thin sections</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <path d="M 302 183 L 318 183" stroke="#fb923c" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="318,178 326,183 318,188" fill="#fb923c"/>
+
+  <!-- Card 2: Pre-Submission Gate -->
+  <rect x="332" y="76" width="256" height="214" rx="11" fill="#0f172a" stroke="#fbbf24" stroke-opacity="0.55"/>
+  <text x="348" y="100" fill="#fcd34d" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.8">2 · LAYER 4 PROVENANCE GATE</text>
+  <text x="348" y="120" fill="#f1f5f9" font-family="system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="700">Closed-Loop Audit Check</text>
+
+  <circle cx="384" cy="172" r="28" fill="none" stroke="#1e293b" stroke-width="5"/>
+  <circle cx="384" cy="172" r="28" fill="none" stroke="#34d399" stroke-width="5" stroke-dasharray="160 180" transform="rotate(-90 384 172)"/>
+  <text x="384" y="177" text-anchor="middle" fill="#f8fafc" font-family="monospace" font-size="15" font-weight="700">96</text>
+
+  <rect x="426" y="142" width="146" height="22" rx="11" fill="#064e3b" stroke="#34d399"/>
+  <text x="499" y="157" text-anchor="middle" fill="#6ee7b7" font-family="monospace" font-size="10.5" font-weight="700">0 Retracted DOIs</text>
+  <rect x="426" y="170" width="146" height="22" rx="11" fill="#064e3b" stroke="#34d399"/>
+  <text x="499" y="185" text-anchor="middle" fill="#6ee7b7" font-family="monospace" font-size="10.5" font-weight="700">Quotes &amp; Pages OK</text>
+
+  <rect x="348" y="216" width="224" height="58" rx="8" fill="#111827" stroke="#24324a"/>
+  <text x="358" y="235" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700">Override Trail (When Needed):</text>
+  <text x="358" y="252" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="10">Logs justification &amp; optional YAML</text>
+  <text x="358" y="266" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="10">provenance metadata on export.</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <path d="M 594 183 L 610 183" stroke="#fb923c" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="610,178 618,183 610,188" fill="#fb923c"/>
+
+  <!-- Card 3: Pure-JS OOXML & Multi-Format Compiler -->
+  <rect x="624" y="76" width="276" height="214" rx="11" fill="#0f172a" stroke="#34d399" stroke-opacity="0.55"/>
+  <text x="640" y="100" fill="#6ee7b7" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.8">3 · PURE-JS COMPILER</text>
+  <text x="640" y="120" fill="#f1f5f9" font-family="system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="700">5 Submission Targets</text>
+
+  <rect x="640" y="134" width="244" height="54" rx="8" fill="#172554" stroke="#38bdf8"/>
+  <text x="652" y="153" fill="#f8fafc" font-family="monospace" font-size="11.5" font-weight="700">Word OOXML (.docx)</text>
+  <text x="652" y="169" fill="#bae6fd" font-family="system-ui, -apple-system, sans-serif" font-size="10.5">%% notes %% -&gt; word/comments.xml</text>
+  <text x="652" y="182" fill="#93c5fd" font-family="system-ui, -apple-system, sans-serif" font-size="10">+ ADDIN ZOTERO_ITEM CSL_CITATION</text>
+
+  <g font-family="monospace" font-size="11" font-weight="700">
+    <rect x="640" y="198" width="116" height="32" rx="7" fill="#111827" stroke="#334155"/>
+    <text x="698" y="218" text-anchor="middle" fill="#e2e8f0">LaTeX (.tex)</text>
+    <rect x="768" y="198" width="116" height="32" rx="7" fill="#111827" stroke="#334155"/>
+    <text x="826" y="218" text-anchor="middle" fill="#e2e8f0">Quarto (.qmd)</text>
+    <rect x="640" y="238" width="116" height="32" rx="7" fill="#111827" stroke="#334155"/>
+    <text x="698" y="258" text-anchor="middle" fill="#e2e8f0">Typst (.typ)</text>
+    <rect x="768" y="238" width="116" height="32" rx="7" fill="#111827" stroke="#334155"/>
+    <text x="826" y="258" text-anchor="middle" fill="#e2e8f0">Clean (.md)</text>
+  </g>
+  <text x="640" y="283" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="10.5">Built-in APA 7th · Chicago · MLA 9th · IEEE</text>
+</svg>

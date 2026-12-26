@@ -302,6 +302,7 @@
       auditScore,
       sourcePath: cleanStr(src.sourcePath || ""),
       comment: String(src.comment || "").trim(),
+      gloss: cleanStr(src.gloss || ""),
       pivot: cleanStr(src.pivot || ""),
       zoteroItemKey: cleanStr(src.zoteroItemKey || src.zoteroKey || ""),
     };
@@ -324,10 +325,45 @@
     return s;
   }
 
+  function splitYamlFlowArray(inner) {
+    const items = [];
+    let cur = "";
+    let quote = "";
+    for (let i = 0; i < inner.length; i++) {
+      const ch = inner[i];
+      if (quote) {
+        if (ch === "\\" && i + 1 < inner.length) {
+          cur += ch + inner[i + 1];
+          i++;
+          continue;
+        }
+        if (ch === quote) {
+          quote = "";
+          cur += ch;
+          continue;
+        }
+        cur += ch;
+      } else if (ch === "\"" || ch === "'") {
+        quote = ch;
+        cur += ch;
+      } else if (ch === ",") {
+        const trimmed = cur.trim();
+        if (trimmed) items.push(unquoteYaml(trimmed));
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    const tail = cur.trim();
+    if (tail) items.push(unquoteYaml(tail));
+    return items;
+  }
+
   function parseFrontmatterBlock(markdown) {
     const src = String(markdown || "");
-    if (!src.startsWith("---")) return { frontmatter: {}, body: src };
-    const lines = src.split(/\r?\n/);
+    const cleanSrc = src.charCodeAt(0) === 0xfeff ? src.slice(1) : src;
+    if (!cleanSrc.startsWith("---")) return { frontmatter: {}, body: src };
+    const lines = cleanSrc.split(/\r?\n/);
     if (lines[0].trim() !== "---") return { frontmatter: {}, body: src };
     let endIdx = -1;
     for (let i = 1; i < lines.length; i++) {
@@ -357,7 +393,7 @@
           fm[key] = [];
         } else if (rawVal.startsWith("[") && rawVal.endsWith("]")) {
           const inner = rawVal.slice(1, -1).trim();
-          fm[key] = inner ? inner.split(",").map((x) => unquoteYaml(x)) : [];
+          fm[key] = inner ? splitYamlFlowArray(inner) : [];
         } else if (/^-?\d+(?:\.\d+)?$/.test(rawVal)) {
           fm[key] = Number(rawVal);
         } else if (rawVal === "true" || rawVal === "false") {
@@ -372,17 +408,121 @@
 
   function extractInlinePageAndKey(line) {
     const out = { citekey: "", page: "" };
-    const keyMatch = /\[@([A-Za-z0-9_.:-]+)(?:,\s*pp?\.\s*([0-9ivxlcdmIVXLCDM\-–]+))?\]/.exec(line);
+    const s = String(line || "");
+    const keyMatch = /\[@([A-Za-z0-9_.:-]+)(?:,\s*pp?\.\s*([0-9ivxlcdmIVXLCDM\-–]+))?\]/.exec(s);
     if (keyMatch) {
       out.citekey = normalizeCitekey(keyMatch[1]);
       out.page = cleanStr(keyMatch[2] || "");
       return out;
     }
-    const pageMatch = /\bpp?\.\s*([0-9ivxlcdmIVXLCDM]+(?:\s*[-–]\s*[0-9ivxlcdmIVXLCDM]+)?)/i.exec(line);
-    if (pageMatch) out.page = cleanStr(pageMatch[1]);
-    const atMatch = /@([A-Za-z][A-Za-z0-9_.:-]*\d{4}[A-Za-z0-9_]*)/.exec(line);
+    const wikiDisplayPageMatch = /\[\[[^\]|#]+#page=[^|\]]+\|\s*pp?\.\s*([0-9ivxlcdmIVXLCDM]+(?:\s*[-–]\s*[0-9ivxlcdmIVXLCDM]+)?)\s*\]\]/i.exec(s);
+    if (wikiDisplayPageMatch) out.page = cleanStr(wikiDisplayPageMatch[1]);
+    if (!out.page) {
+      const wikiPageMatch = /\[\[[^\]|#]+#page=([0-9ivxlcdmIVXLCDM]+(?:\s*[-–]\s*[0-9ivxlcdmIVXLCDM]+)?)(?:\|[^\]]*)?\]\]/i.exec(s);
+      if (wikiPageMatch) out.page = cleanStr(wikiPageMatch[1]);
+    }
+    if (!out.page) {
+      const pageMatch = /\bpp?\.\s*([0-9ivxlcdmIVXLCDM]+(?:\s*[-–]\s*[0-9ivxlcdmIVXLCDM]+)?)/i.exec(s);
+      if (pageMatch) out.page = cleanStr(pageMatch[1]);
+    }
+    const atMatch = /@([A-Za-z][A-Za-z0-9_.:-]*\d{4}[A-Za-z0-9_]*)/.exec(s);
     if (atMatch) out.citekey = normalizeCitekey(atMatch[1]);
     return out;
+  }
+
+  const SOURCE_TITLE_STOPWORDS = new Set([
+    "from", "the", "a", "an", "on", "in", "of", "to", "for", "with", "by", "at", "as",
+    "toward", "towards", "about", "beyond", "between", "through", "into", "over", "under",
+    "ai", "nft", "nfts", "art", "paper", "study", "review", "survey", "draft", "note", "notes",
+    "summary", "chapter", "section", "demo", "test", "sample", "visual", "book", "matrix",
+    "report", "brief", "packet", "literature", "taxonomy", "evidence", "manuscript", "untitled",
+  ]);
+
+  function capitalizeNameToken(tok) {
+    const s = cleanStr(tok);
+    if (!s) return "";
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function inferAuthorsAndYearFromSource(fm, sourcePath, citekey) {
+    const candidates = [];
+    const rawPdf = cleanStr(fm && (fm["source-pdf"] || fm.sourcePdf || fm.pdf || ""));
+    if (rawPdf) {
+      const cleanedPdf = rawPdf
+        .replace(/^\[\[|\]\]$/g, "")
+        .split("|")[0]
+        .split("#")[0]
+        .split("/")
+        .pop()
+        .replace(/\.pdf$/i, "")
+        .trim();
+      if (cleanedPdf) candidates.push(cleanedPdf);
+    }
+    const baseStem = sourcePath
+      ? sourcePath
+          .split("/")
+          .pop()
+          .replace(/\.md$/i, "")
+          .replace(/\s+AI\s+Taxonomy\s+Summary$/i, "")
+          .replace(/\s+Taxonomy\s+Summary$/i, "")
+          .trim()
+      : "";
+    if (baseStem && !candidates.includes(baseStem)) candidates.push(baseStem);
+    const ck = cleanStr(citekey);
+    if (ck && !candidates.includes(ck)) candidates.push(ck);
+
+    let year = null;
+    let authors = [];
+
+    for (const cand of candidates) {
+      if (year == null) {
+        const ym = /(?:^|[^0-9])((?:19|20)\d{2})(?:$|[^0-9])/.exec(cand);
+        if (ym) year = Number(ym[1]);
+      }
+      if (!authors.length) {
+        // Pattern A: Author_et_al_YYYY or Author-et-al-YYYY
+        const etAlM = /^([A-Za-z][A-Za-z'\-]{1,28})[\s_-]+et[\s_-]+al\.?(?:[\s_-]+(?:19|20)\d{2}|$)/i.exec(cand);
+        if (etAlM && !SOURCE_TITLE_STOPWORDS.has(etAlM[1].toLowerCase())) {
+          authors = [{ family: "", given: "", literal: `${capitalizeNameToken(etAlM[1])} et al.` }];
+          continue;
+        }
+        // Pattern B: Author1[_Author2[_Author3]]_YYYY (1-3 surname tokens directly preceding year)
+        const preYearM = /^([A-Za-z][A-Za-z'\-]+(?:[\s_-]+[A-Za-z][A-Za-z'\-]+){0,2})[\s_-]+((?:19|20)\d{2})(?:$|[^0-9])/.exec(cand);
+        if (preYearM) {
+          const toks = preYearM[1].split(/[\s_-]+/).filter(Boolean);
+          if (
+            toks.length >= 1 &&
+            toks.length <= 3 &&
+            toks.every((t) => t.length >= 2 && !SOURCE_TITLE_STOPWORDS.has(t.toLowerCase()))
+          ) {
+            authors = toks.map((t) => ({ family: capitalizeNameToken(t), given: "", literal: "" }));
+            if (year == null) year = Number(preYearM[2]);
+            continue;
+          }
+        }
+        // Pattern C: camelCase Better BibTeX citekey (e.g. salasespasaAuraSemiauraReframing2025, locher2015)
+        const bbtM = /^([a-z]{3,24})(?:[A-Z][A-Za-z]+)?((?:19|20)\d{2})[a-z]?$/.exec(cand);
+        if (bbtM && !SOURCE_TITLE_STOPWORDS.has(bbtM[1].toLowerCase())) {
+          authors = [{ family: capitalizeNameToken(bbtM[1]), given: "", literal: "" }];
+          if (year == null) year = Number(bbtM[2]);
+        }
+      }
+    }
+
+    // Pattern D: Fallback to leading "Author [et al.] (YYYY)" inside tpt_thesis when filename is title-first
+    if (!authors.length && fm && typeof fm.tpt_thesis === "string") {
+      const thM = /^([A-Z][A-Za-z'\-]{1,24})(?:\s+et\s+al\.?)?\s*\(((?:19|20)\d{2})\)/.exec(fm.tpt_thesis.trim());
+      if (thM && !SOURCE_TITLE_STOPWORDS.has(thM[1].toLowerCase())) {
+        const hasEtAl = /\bet\s+al\.?/i.test(thM[0]);
+        authors = hasEtAl
+          ? [{ family: "", given: "", literal: `${thM[1]} et al.` }]
+          : [{ family: thM[1], given: "", literal: "" }];
+        if (year == null) year = Number(thM[2]);
+      }
+    }
+
+    const cleanWorkTitle = baseStem ? baseStem.replace(/_/g, " ").replace(/\s{2,}/g, " ").trim() : "";
+    return { authors, year, cleanWorkTitle };
   }
 
   function extractEvidenceFromMarkdown(markdown, meta) {
@@ -392,11 +532,17 @@
     const sourcePath = cleanStr((meta && meta.sourcePath) || "");
     const baseName = sourcePath ? sourcePath.split("/").pop().replace(/\.md$/i, "") : "source";
     const defaultCitekey = normalizeCitekey(fm.citationKey || fm.citekey || fm.citation_key || baseName);
+    const explicitAuthors = parseAuthorList(fm.authors || fm.author || fm.creators);
+    const explicitYear = parseYear(fm.year != null ? fm.year : fm.date);
+    const inferredMeta =
+      !explicitAuthors.length || explicitYear == null || !fm.title
+        ? inferAuthorsAndYearFromSource(fm, sourcePath, defaultCitekey)
+        : { authors: [], year: null, cleanWorkTitle: "" };
     const baseMeta = {
       citekey: defaultCitekey,
-      workTitle: cleanStr(fm.workTitle || fm.title || baseName),
-      authors: parseAuthorList(fm.authors || fm.author || fm.creators),
-      year: parseYear(fm.year != null ? fm.year : fm.date),
+      workTitle: cleanStr(fm.workTitle || fm.title || inferredMeta.cleanWorkTitle || baseName),
+      authors: explicitAuthors.length ? explicitAuthors : inferredMeta.authors,
+      year: explicitYear != null ? explicitYear : inferredMeta.year,
       containerTitle: cleanStr(fm.containerTitle || fm.journal || fm.publicationTitle || ""),
       volume: cleanStr(fm.volume || ""),
       issue: cleanStr(fm.issue || ""),
@@ -419,7 +565,7 @@
 
     while (i < lines.length) {
       const line = lines[i];
-      const callout = /^>\s*\[!([A-Za-z0-9_-]+)\]\s*(.*)$/.exec(line);
+      const callout = /^>\s*\[!([A-Za-z0-9_-]+)\][+-]?\s*(.*)$/.exec(line);
       if (callout) {
         const type = callout[1].toLowerCase();
         const headerRest = callout[2].trim();
@@ -434,44 +580,165 @@
         if (tntMatch) {
           const slotNum = Number(tntMatch[1]);
           const bodyLines = joined.split(/\r?\n/);
-          const quoteParts = [];
-          const comments = [];
-          let page = "";
-          let citekey = defaultCitekey;
-          for (const bl of bodyLines) {
-            const cmt = /%%([\s\S]*?)%%/.exec(bl);
-            if (cmt) comments.push(cmt[1].trim());
-            const stripped = bl.replace(/%%[\s\S]*?%%/g, "").trim();
-            const metaLine = extractInlinePageAndKey(stripped);
-            if (metaLine.page && !page) page = metaLine.page;
-            if (metaLine.citekey) citekey = metaLine.citekey;
-            if (/^[-*]\s*Comment\s*:/i.test(stripped)) {
-              comments.push(stripped.replace(/^[-*]\s*Comment\s*:\s*/i, "").trim());
-            } else if (/^[-*]\s*(?:Source|Page|Locator)\s*:/i.test(stripped)) {
-              continue;
-            } else if (stripped) {
-              quoteParts.push(stripped.replace(/^[-*]\s*/, ""));
-            }
-          }
+          const fmStanceRaw = String((fm && fm.stance) || "").trim().toLowerCase();
+          const mappedFmStance =
+            fmStanceRaw === "warrant" || fmStanceRaw === "backing"
+              ? "supporting"
+              : fmStanceRaw === "rebuttal"
+              ? "contrasting"
+              : VALID_STANCES.includes(fmStanceRaw)
+              ? fmStanceRaw
+              : "";
           const hMeta = extractInlinePageAndKey(headerRest);
-          if (!page && hMeta.page) page = hMeta.page;
-          if (hMeta.citekey) citekey = hMeta.citekey;
-          const text = quoteParts.join(" ").replace(/^["\u201C]|["\u201D]$/g, "").trim();
-          if (text) {
-            items.push(
-              normalizeEvidenceItem(
-                Object.assign({}, baseMeta, {
-                  id: `${citekey}-tnt${slotNum}-L${i + 1}`,
-                  kind: "quote",
-                  text,
-                  citekey,
-                  page,
-                  slot: slotNum,
-                  stance: inferStanceFromSlot(slotNum),
-                  comment: comments.join(" ").trim(),
-                })
-              )
-            );
+
+          // Detect multi-quote L2 AI Taxonomy Summary callouts (**Takeaways** / **Verified passages** or >= 2 quoted bullets)
+          const hasVerifiedHeading = bodyLines.some((bl) => /^\*{0,2}\s*Verified passages\s*\*{0,2}\s*:?\s*$/i.test(bl.trim()));
+          const topQuotedBulletCount = bodyLines.filter((bl) => /^[-*]\s+["\u201C]/.test(bl)).length;
+          if (hasVerifiedHeading || topQuotedBulletCount >= 2) {
+            let inTakeaways = false;
+            const atomicQuotes = [];
+            let currentQ = null;
+            for (const rawBl of bodyLines) {
+              const trimmed = rawBl.trim();
+              if (!trimmed) continue;
+              if (/^\*{0,2}\s*Takeaways\s*\*{0,2}\s*:?\s*$/i.test(trimmed)) {
+                inTakeaways = true;
+                currentQ = null;
+                continue;
+              }
+              if (/^\*{0,2}\s*Verified passages\s*\*{0,2}\s*:?\s*$/i.test(trimmed)) {
+                inTakeaways = false;
+                currentQ = null;
+                continue;
+              }
+              if (inTakeaways) continue;
+
+              const isIndentedSub = /^(?:\s{2,}|\t+)[-*]\s+/.test(rawBl);
+              if (isIndentedSub && currentQ) {
+                let sub = trimmed
+                  .replace(/^[-*]\s+/, "")
+                  .replace(/%%[\s\S]*?%%/g, "")
+                  .replace(/<span\b[^>]*tnt-subcode-chip[^>]*>[\s\S]*?<\/span>/gi, "")
+                  .trim();
+                const gM = /^(?:\*?\s*\[Gloss(?::\s*([^\]]+)|\])\s*([\s\S]*?))$/i.exec(sub);
+                if (gM) {
+                  const gTxt = cleanStr((gM[1] || gM[2] || "").replace(/\*+$/g, ""));
+                  if (gTxt) currentQ.glossParts.push(gTxt);
+                } else {
+                  sub = sub.replace(/^\*+|\*+$/g, "").replace(/^\[AI\]\s*/i, "[AI] ").trim();
+                  if (sub) currentQ.comments.push(sub);
+                }
+                continue;
+              }
+
+              if (/^[-*]\s+/.test(rawBl)) {
+                const cmt = /%%([\s\S]*?)%%/.exec(rawBl);
+                let stripped = trimmed
+                  .replace(/^[-*]\s+/, "")
+                  .replace(/%%[\s\S]*?%%/g, "")
+                  .replace(/<span\b[^>]*tnt-subcode-chip[^>]*>[\s\S]*?<\/span>/gi, "")
+                  .replace(/\[Link:\s*[^\]]+\]\(zotero:\/\/[^)]+\)/gi, "")
+                  .trim();
+                const qMeta = extractInlinePageAndKey(stripped);
+                // Strip trailing obsidian PDF wikilink, zotero:// markdown link, [@citekey, p. X], or plain "— p. X" locator
+                const cleanQuote = stripped
+                  .replace(/\s*(?:[\u2014\u2013\-]\s*)?\(?\[\[[^\]|#]+#page=[^\]]+\]\]\)?\s*$/i, "")
+                  .replace(/\s*(?:[\u2014\u2013\-]\s*)?\(?\[pp?\.\s*[^\]]+\]\(zotero:\/\/[^)]+\)\)?\s*$/i, "")
+                  .replace(/\s*\(?\[@[A-Za-z0-9_.:-]+(?:,\s*pp?\.\s*[0-9ivxlcdmIVXLCDM\-–]+)?\]\)?\s*$/i, "")
+                  .replace(/\s*(?:[\u2014\u2013\-]{1,2}\s*pp?\.?\s*[A-Za-z0-9._\-–]+|\(\s*pp?\.\s*[A-Za-z0-9._\-–]+\s*\))\s*$/i, "")
+                  .replace(/^["\u201C]+|["\u201D]+$/g, "")
+                  .trim();
+                if (cleanQuote) {
+                  currentQ = {
+                    text: cleanQuote,
+                    page: qMeta.page || hMeta.page || "",
+                    citekey: qMeta.citekey || hMeta.citekey || defaultCitekey,
+                    comments: cmt ? [cmt[1].trim()] : [],
+                    glossParts: [],
+                  };
+                  atomicQuotes.push(currentQ);
+                }
+              }
+            }
+            for (let qi = 0; qi < atomicQuotes.length; qi++) {
+              const aq = atomicQuotes[qi];
+              items.push(
+                normalizeEvidenceItem(
+                  Object.assign({}, baseMeta, {
+                    id: `${aq.citekey}-tnt${slotNum}-L${i + 1}-q${qi + 1}`,
+                    kind: "quote",
+                    text: aq.text,
+                    gloss: aq.glossParts.join(" ").trim(),
+                    citekey: aq.citekey,
+                    page: aq.page,
+                    slot: slotNum,
+                    stance: mappedFmStance || inferStanceFromSlot(slotNum),
+                    comment: aq.comments.join(" ").trim(),
+                  })
+                )
+              );
+            }
+          } else {
+            const quoteParts = [];
+            const comments = [];
+            let page = "";
+            let citekey = defaultCitekey;
+            const glossParts = [];
+            for (const bl of bodyLines) {
+              const cmt = /%%([\s\S]*?)%%/.exec(bl);
+              if (cmt) comments.push(cmt[1].trim());
+              let stripped = bl.replace(/%%[\s\S]*?%%/g, "").trim();
+              // Strip inline #subcode chip HTML spans and cross-PDF [Link: ...] comparison anchors from quote body
+              stripped = stripped
+                .replace(/<span\b[^>]*tnt-subcode-chip[^>]*>[\s\S]*?<\/span>/gi, "")
+                .replace(/\[Link:\s*[^\]]+\]\(zotero:\/\/[^)]+\)/gi, "")
+                .trim();
+              if (!stripped) continue;
+              // Separate cross-lingual [Gloss: ...] or *[Gloss] ...* lines cleanly into gloss metadata
+              const glossM = /^(?:[-*]\s*)?(?:\*?\s*\[Gloss(?::\s*([^\]]+)|\])\s*([\s\S]*?))$/i.exec(stripped);
+              if (glossM) {
+                const gTxt = cleanStr((glossM[1] || glossM[2] || "").replace(/\*+$/g, ""));
+                if (gTxt) glossParts.push(gTxt);
+                continue;
+              }
+              const metaLine = extractInlinePageAndKey(stripped);
+              if (metaLine.page && !page) page = metaLine.page;
+              if (metaLine.citekey) citekey = metaLine.citekey;
+              if (/^[-*]\s*Comment\s*:/i.test(stripped)) {
+                comments.push(stripped.replace(/^[-*]\s*Comment\s*:\s*/i, "").trim());
+              } else if (/^[-*]\s*(?:Source|Page|Locator)\s*:/i.test(stripped)) {
+                continue;
+              } else if (stripped) {
+                // Strip trailing markdown zotero:// page link, Obsidian PDF wikilink, or plain "— p. X" locator
+                const cleanedQuoteLine = stripped
+                  .replace(/^[-*]\s*/, "")
+                  .replace(/\s*(?:[\u2014\u2013\-]\s*)?\(?\[\[[^\]|#]+#page=[^\]]+\]\]\)?\s*$/i, "")
+                  .replace(/\s*(?:[\u2014\u2013\-]\s*)?\(?\[pp?\.\s*[^\]]+\]\(zotero:\/\/[^)]+\)\)?\s*$/i, "")
+                  .replace(/\s*(?:[\u2014\u2013\-]{1,2}\s*pp?\.?\s*[A-Za-z0-9._\-–]+|\(\s*pp?\.\s*[A-Za-z0-9._\-–]+\s*\))\s*$/i, "")
+                  .trim();
+                if (cleanedQuoteLine) quoteParts.push(cleanedQuoteLine);
+              }
+            }
+            if (!page && hMeta.page) page = hMeta.page;
+            if (hMeta.citekey) citekey = hMeta.citekey;
+            const text = quoteParts.join(" ").replace(/^["\u201C]+|["\u201D]+$/g, "").trim();
+            if (text) {
+              items.push(
+                normalizeEvidenceItem(
+                  Object.assign({}, baseMeta, {
+                    id: `${citekey}-tnt${slotNum}-L${i + 1}`,
+                    kind: "quote",
+                    text,
+                    gloss: glossParts.join(" ").trim(),
+                    citekey,
+                    page,
+                    slot: slotNum,
+                    stance: mappedFmStance || inferStanceFromSlot(slotNum),
+                    comment: comments.join(" ").trim(),
+                  })
+                )
+              );
+            }
           }
         } else if (type === "quote" || type === "cite") {
           const bullets = block.filter((bl) => /^\s*[-*]\s+/.test(bl));
@@ -673,6 +940,12 @@
   function lookupEvidence(evidenceById, id) {
     if (!evidenceById || !id) return null;
     if (typeof evidenceById.get === "function") return evidenceById.get(id) || null;
+    if (Array.isArray(evidenceById)) {
+      for (let i = 0; i < evidenceById.length; i++) {
+        if (evidenceById[i] && evidenceById[i].id === id) return evidenceById[i];
+      }
+      return null;
+    }
     return evidenceById[id] || null;
   }
 
@@ -770,6 +1043,7 @@
 
   function emitOutlineMarkdown(outline, evidenceById, opts) {
     const o = opts || {};
+    const idMap = toItemMapById(evidenceById);
     const style = o.style || "apa7";
     const includeReferences = o.includeReferences !== false;
     const includeFrontmatter = o.includeFrontmatter === true;
@@ -795,21 +1069,28 @@
     }
 
     for (const sec of sections) {
-      blocks.push(emitSectionDraft(sec, evidenceById, Object.assign({}, o, { headingLevel: 2 })));
+      blocks.push(emitSectionDraft(sec, idMap, Object.assign({}, o, { headingLevel: 2 })));
       blocks.push("");
     }
 
     if (includeReferences) {
-      const citedMap = toItemMapByCitekey(evidenceById);
+      const citedMap = toItemMapByCitekey(idMap);
       const assignedIds = new Set();
       const citedKeys = [];
+      const citedKeySet = new Set();
       for (const sec of sections) {
         for (const id of sec.itemIds || []) {
           assignedIds.add(id);
-          const item = lookupEvidence(evidenceById, id);
+          const item = lookupEvidence(idMap, id);
           if (!item) continue;
-          if (item.citekey && !citedKeys.includes(item.citekey)) citedKeys.push(item.citekey);
-          if (item.counterCitekey && !citedKeys.includes(item.counterCitekey)) citedKeys.push(item.counterCitekey);
+          if (item.citekey && !citedKeySet.has(item.citekey)) {
+            citedKeySet.add(item.citekey);
+            citedKeys.push(item.citekey);
+          }
+          if (item.counterCitekey && !citedKeySet.has(item.counterCitekey)) {
+            citedKeySet.add(item.counterCitekey);
+            citedKeys.push(item.counterCitekey);
+          }
         }
       }
       const refItems = citedKeys.map((k) => citedMap.get(k)).filter(Boolean);
@@ -1195,9 +1476,9 @@
       if (src[i] === "%" && src[i + 1] === "%") {
         const end = src.indexOf("%%", i + 2);
         if (end >= 0) {
-          const rawComment = src.slice(i + 2, end).trim();
+          const rawComment = restoreCodeRegions(src.slice(i + 2, end), masked.stash).trim();
           const lineStart = src.lastIndexOf("\n", i - 1) + 1;
-          const anchorText = cleanStr(src.slice(lineStart, i).replace(/^>\s*/, ""));
+          const anchorText = cleanStr(restoreCodeRegions(src.slice(lineStart, i).replace(/^>\s*/, ""), masked.stash));
           const id = comments.length;
           comments.push({
             id,
@@ -1282,28 +1563,55 @@
     return out.join("\n");
   }
 
+  function cleanInlineCommentPunctuation(text) {
+    let out = String(text || "");
+    out = out.replace(/[ \t]+([,.;:!?])/g, "$1");
+    out = out.replace(/([.!?])\.(?!\.)/g, (m, p1, offset, str) => {
+      if (str[offset - 1] === ".") return m;
+      return p1;
+    });
+    out = out.replace(/[ \t]{2,}/g, " ");
+    return out;
+  }
+
   function preprocessMarkdown(input, opts) {
     const o = opts || {};
     const keepCommentTokens = o.keepCommentTokens !== false;
     const calloutMode = o.calloutMode || "blockquote";
     const cmtRes = extractObsidianComments(input);
+    const cleanedComments = cmtRes.comments.map((c) => Object.assign({}, c, {
+      text: stripWikilinks(c.text),
+      anchorText: stripWikilinks(c.anchorText),
+    }));
     let text = cmtRes.text;
     text = flattenCallouts(text, calloutMode);
     text = stripWikilinks(text);
     if (!keepCommentTokens) {
       text = text.replace(/\uE001LOOMCMT:\d+\uE002/g, "");
+      text = text.split(/\r?\n/).map((ln) => cleanInlineCommentPunctuation(ln).replace(/[ \t]+$/g, "")).join("\n");
     }
     return {
       text,
-      comments: cmtRes.comments,
+      comments: cleanedComments,
     };
   }
 
   // ── Pure-JS CSL Citation & Bibliography Formatter ────────────────────────────
 
-  function formatInlineAuthors(authors, style) {
+  function formatInlineAuthors(authors, style, fallbackTitle) {
     const list = Array.isArray(authors) ? authors : [];
-    if (!list.length) return "Unknown";
+    if (!list.length) {
+      const cleanT = cleanStr(fallbackTitle || "")
+        .replace(/[_]+/g, " ")
+        .replace(/\b(?:19|20)\d{2}\b/g, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+      if (cleanT) {
+        const words = cleanT.split(/\s+/).filter(Boolean);
+        return words.slice(0, Math.min(3, words.length)).join(" ");
+      }
+      return "Unknown";
+    }
     if (list.length === 1) return getAuthorDisplayFamily(list[0]);
     if (list.length === 2) {
       const a = getAuthorDisplayFamily(list[0]);
@@ -1342,7 +1650,7 @@
 
     const parts = refs.map((r) => {
       const item = r.item || r;
-      const authorStr = formatInlineAuthors(item.authors, st);
+      const authorStr = formatInlineAuthors(item.authors, st, item.workTitle);
       const yearStr = item.year != null ? String(item.year) : "n.d.";
       const loc = formatPageLocator(r.page, st);
       if (st === "mla9") {
@@ -1472,10 +1780,26 @@
       }
       if (doi) runs.push({ text: ` doi: ${doi}.`, italic: false });
     } else {
-      // apa7
-      runs.push({ text: `${formatBibAuthorsApa(it.authors)} (${year}). `, italic: false });
-      if (journal) {
-        runs.push({ text: `${title}. `, italic: false });
+      // apa7 — APA 7 §9.14: when no author is present, move title to the author position
+      const hasAuthors = Array.isArray(it.authors) && it.authors.length > 0;
+      if (hasAuthors) {
+        runs.push({ text: `${formatBibAuthorsApa(it.authors)} (${year}). `, italic: false });
+        if (journal) {
+          runs.push({ text: `${title}. `, italic: false });
+          runs.push({ text: journal, italic: true });
+          if (vol) {
+            runs.push({ text: ", ", italic: false });
+            runs.push({ text: vol, italic: true });
+          }
+          if (issue) runs.push({ text: `(${issue})`, italic: false });
+          if (pages) runs.push({ text: `, ${pages}`, italic: false });
+          runs.push({ text: ".", italic: false });
+        } else {
+          runs.push({ text: title, italic: true });
+          runs.push({ text: pub ? `. ${pub}.` : ".", italic: false });
+        }
+      } else if (journal) {
+        runs.push({ text: `${title}. (${year}). `, italic: false });
         runs.push({ text: journal, italic: true });
         if (vol) {
           runs.push({ text: ", ", italic: false });
@@ -1486,7 +1810,7 @@
         runs.push({ text: ".", italic: false });
       } else {
         runs.push({ text: title, italic: true });
-        runs.push({ text: pub ? `. ${pub}.` : ".", italic: false });
+        runs.push({ text: `. (${year}).${pub ? ` ${pub}.` : ""}`, italic: false });
       }
       if (doi) runs.push({ text: ` https://doi.org/${doi}`, italic: false });
     }
@@ -1593,9 +1917,9 @@
           if (refs.length) {
             const resolved = refs.map(resolveRef);
             const formatted = formatInlineCitation(resolved, st, { numberMap });
+            const id = citationTokens.length;
+            citationTokens.push({ id, refs: resolved, formatted });
             if (emitTokens) {
-              const id = citationTokens.length;
-              citationTokens.push({ id, refs: resolved, formatted });
               out += `${SENTINEL_CITE_START}${id}${SENTINEL_CITE_END}`;
             } else {
               out += formatted;
@@ -1619,9 +1943,9 @@
             if (!looksLikeEmailDomain && map.has(ck)) {
               const resolved = [resolveRef({ citekey: ck, page: "" })];
               const formatted = formatInlineCitation(resolved, st, { numberMap });
+              const id = citationTokens.length;
+              citationTokens.push({ id, refs: resolved, formatted });
               if (emitTokens) {
-                const id = citationTokens.length;
-                citationTokens.push({ id, refs: resolved, formatted });
                 out += `${SENTINEL_CITE_START}${id}${SENTINEL_CITE_END}`;
               } else {
                 out += formatted;
@@ -1671,7 +1995,11 @@
   }
 
   function utf8Decode(bytes) {
-    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
+    const arr = ArrayBuffer.isView(bytes)
+      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : Object.prototype.toString.call(bytes) === "[object ArrayBuffer]"
+      ? new Uint8Array(bytes)
+      : new Uint8Array(bytes || 0);
     if (typeof TextDecoder !== "undefined") {
       return new TextDecoder("utf-8").decode(arr);
     }
@@ -1708,7 +2036,11 @@
   })();
 
   function crc32(bytes) {
-    const arr = bytes instanceof Uint8Array ? bytes : utf8Encode(bytes);
+    const arr = ArrayBuffer.isView(bytes)
+      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : Object.prototype.toString.call(bytes) === "[object ArrayBuffer]"
+      ? new Uint8Array(bytes)
+      : utf8Encode(bytes);
     let c = 0xffffffff;
     for (let i = 0; i < arr.length; i++) {
       c = CRC32_TABLE[(c ^ arr[i]) & 0xff] ^ (c >>> 8);
@@ -1736,7 +2068,11 @@
 
     for (const entry of list) {
       const nameBytes = utf8Encode(entry.name);
-      const dataBytes = entry.data instanceof Uint8Array ? entry.data : utf8Encode(String(entry.data || ""));
+      const dataBytes = ArrayBuffer.isView(entry.data)
+        ? new Uint8Array(entry.data.buffer, entry.data.byteOffset, entry.data.byteLength)
+        : Object.prototype.toString.call(entry.data) === "[object ArrayBuffer]"
+        ? new Uint8Array(entry.data)
+        : utf8Encode(String(entry.data || ""));
       const crc = crc32(dataBytes);
       const size = dataBytes.length;
 
@@ -1814,24 +2150,265 @@
     return result;
   }
 
+  const INFLATE_LEN_BASE = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
+    35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,
+  ];
+  const INFLATE_LEN_EXTRA = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+    3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+  ];
+  const INFLATE_DIST_BASE = [
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
+    257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+  ];
+  const INFLATE_DIST_EXTRA = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+    7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
+  ];
+  const INFLATE_CL_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+  function buildHuffmanTable(lengths) {
+    let maxBits = 0;
+    const blCount = new Int32Array(16);
+    for (let i = 0; i < lengths.length; i++) {
+      const len = lengths[i] || 0;
+      if (len > 0) {
+        if (len > 15) throw new Error("Invalid Huffman code length");
+        blCount[len]++;
+        if (len > maxBits) maxBits = len;
+      }
+    }
+    const nextCode = new Int32Array(16);
+    let code = 0;
+    for (let bits = 1; bits <= maxBits; bits++) {
+      code = (code + blCount[bits - 1]) << 1;
+      nextCode[bits] = code;
+    }
+    const map = new Map();
+    for (let sym = 0; sym < lengths.length; sym++) {
+      const len = lengths[sym] || 0;
+      if (len > 0) {
+        const c = nextCode[len]++;
+        map.set((len << 16) | c, sym);
+      }
+    }
+    return { map, maxBits };
+  }
+
+  let FIXED_LIT_TABLE = null;
+  let FIXED_DIST_TABLE = null;
+  function getFixedHuffmanTables() {
+    if (!FIXED_LIT_TABLE) {
+      const litLens = new Int32Array(288);
+      for (let i = 0; i <= 143; i++) litLens[i] = 8;
+      for (let i = 144; i <= 255; i++) litLens[i] = 9;
+      for (let i = 256; i <= 279; i++) litLens[i] = 7;
+      for (let i = 280; i <= 287; i++) litLens[i] = 8;
+      FIXED_LIT_TABLE = buildHuffmanTable(litLens);
+      const distLens = new Int32Array(32);
+      for (let i = 0; i < 32; i++) distLens[i] = 5;
+      FIXED_DIST_TABLE = buildHuffmanTable(distLens);
+    }
+    return { lit: FIXED_LIT_TABLE, dist: FIXED_DIST_TABLE };
+  }
+
+  const MAX_ZIP_ENTRIES = 4096;
+  const MAX_ZIP_ENTRY_BYTES = 32 * 1024 * 1024;
+  const MAX_ZIP_TOTAL_INFLATED_BYTES = 128 * 1024 * 1024;
+  const MAX_ZIP_EXPANSION_RATIO = 100;
+  const ZIP_EXPANSION_CHECK_THRESHOLD = 1024 * 1024;
+
+  function assertSafeZipEntryName(name) {
+    const raw = String(name == null ? "" : name);
+    if (!raw) throw new Error("Invalid ZIP entry: empty filename");
+    if (raw.indexOf("\u0000") !== -1) {
+      throw new Error(`Unsafe ZIP entry name (NUL byte): "${raw}"`);
+    }
+    if (raw.startsWith("/") || raw.startsWith("\\") || /^[A-Za-z]:/.test(raw)) {
+      throw new Error(`Unsafe ZIP entry name (absolute path): "${raw}"`);
+    }
+    const parts = raw.replace(/\\/g, "/").split("/");
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i] === "..") {
+        throw new Error(`Unsafe ZIP entry name (path traversal): "${raw}"`);
+      }
+    }
+  }
+
+  function assertNoOverlapZipSpan(spans, start, end, name) {
+    let lo = 0;
+    let hi = spans.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (spans[mid].start < start) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0 && spans[lo - 1].end > start) {
+      throw new Error(`Overlapping ZIP local header detected for "${name}"`);
+    }
+    if (lo < spans.length && end > spans[lo].start) {
+      throw new Error(`Overlapping ZIP local header detected for "${name}"`);
+    }
+    spans.splice(lo, 0, { start, end });
+  }
+
+  function inflateRawBytes(input, opts) {
+    const src = ArrayBuffer.isView(input)
+      ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+      : Object.prototype.toString.call(input) === "[object ArrayBuffer]"
+      ? new Uint8Array(input)
+      : new Uint8Array(input || 0);
+    const o = opts && typeof opts === "object" ? opts : {};
+    const maxBytes = Number.isFinite(o.maxBytes) && o.maxBytes >= 0
+      ? Math.min(MAX_ZIP_ENTRY_BYTES, o.maxBytes)
+      : MAX_ZIP_ENTRY_BYTES;
+    const compLen = Math.max(1, src.length);
+    const checkOutLimit = (nextLen) => {
+      if (nextLen > maxBytes) {
+        throw new Error(`DEFLATE stream exceeds ${Math.round(MAX_ZIP_ENTRY_BYTES / (1024 * 1024))} MiB entry or total safety limit`);
+      }
+      if (nextLen > ZIP_EXPANSION_CHECK_THRESHOLD && nextLen / compLen > MAX_ZIP_EXPANSION_RATIO) {
+        throw new Error(`DEFLATE stream exceeds ${MAX_ZIP_EXPANSION_RATIO}x compression ratio safety limit`);
+      }
+    };
+
+    let bytePos = 0;
+    let bitBuf = 0;
+    let bitCount = 0;
+    const readBits = (n) => {
+      while (bitCount < n) {
+        if (bytePos >= src.length) throw new Error("Unexpected end of DEFLATE stream");
+        bitBuf |= src[bytePos++] << bitCount;
+        bitCount += 8;
+      }
+      const val = bitBuf & ((1 << n) - 1);
+      bitBuf >>>= n;
+      bitCount -= n;
+      return val;
+    };
+    const decodeSym = (tbl) => {
+      let code = 0;
+      for (let len = 1; len <= tbl.maxBits; len++) {
+        code = (code << 1) | readBits(1);
+        const sym = tbl.map.get((len << 16) | code);
+        if (sym !== undefined) return sym;
+      }
+      throw new Error("Invalid Huffman code in DEFLATE stream");
+    };
+    const out = [];
+    let bfinal = 0;
+    while (!bfinal) {
+      bfinal = readBits(1);
+      const btype = readBits(2);
+      if (btype === 0) {
+        bitBuf = 0;
+        bitCount = 0;
+        if (bytePos + 4 > src.length) throw new Error("Truncated stored DEFLATE block");
+        const len = src[bytePos] | (src[bytePos + 1] << 8);
+        const nlen = src[bytePos + 2] | (src[bytePos + 3] << 8);
+        bytePos += 4;
+        if (((len ^ nlen) & 0xffff) !== 0xffff) throw new Error("Corrupt stored DEFLATE block length");
+        if (bytePos + len > src.length) throw new Error("Truncated stored DEFLATE payload");
+        checkOutLimit(out.length + len);
+        for (let i = 0; i < len; i++) out.push(src[bytePos++]);
+      } else if (btype === 1 || btype === 2) {
+        let litTbl;
+        let distTbl;
+        if (btype === 1) {
+          const fixed = getFixedHuffmanTables();
+          litTbl = fixed.lit;
+          distTbl = fixed.dist;
+        } else {
+          const hlit = readBits(5) + 257;
+          const hdist = readBits(5) + 1;
+          const hclen = readBits(4) + 4;
+          const clLens = new Int32Array(19);
+          for (let i = 0; i < hclen; i++) clLens[INFLATE_CL_ORDER[i]] = readBits(3);
+          const clTbl = buildHuffmanTable(clLens);
+          const totalLens = hlit + hdist;
+          const allLens = new Int32Array(totalLens);
+          let idx = 0;
+          while (idx < totalLens) {
+            const sym = decodeSym(clTbl);
+            if (sym < 16) allLens[idx++] = sym;
+            else if (sym === 16) {
+              if (idx === 0) throw new Error("Invalid repeat-previous length code");
+              const rep = 3 + readBits(2);
+              const prev = allLens[idx - 1];
+              for (let r = 0; r < rep && idx < totalLens; r++) allLens[idx++] = prev;
+            } else if (sym === 17) {
+              const rep = 3 + readBits(3);
+              for (let r = 0; r < rep && idx < totalLens; r++) allLens[idx++] = 0;
+            } else if (sym === 18) {
+              const rep = 11 + readBits(7);
+              for (let r = 0; r < rep && idx < totalLens; r++) allLens[idx++] = 0;
+            } else throw new Error("Invalid code-length symbol in DEFLATE stream");
+          }
+          litTbl = buildHuffmanTable(allLens.subarray(0, hlit));
+          distTbl = buildHuffmanTable(allLens.subarray(hlit, totalLens));
+        }
+        while (true) {
+          const sym = decodeSym(litTbl);
+          if (sym < 256) {
+            checkOutLimit(out.length + 1);
+            out.push(sym);
+          } else if (sym === 256) break;
+          else if (sym <= 285) {
+            const lIdx = sym - 257;
+            const len = INFLATE_LEN_BASE[lIdx] + (INFLATE_LEN_EXTRA[lIdx] ? readBits(INFLATE_LEN_EXTRA[lIdx]) : 0);
+            const dSym = decodeSym(distTbl);
+            if (dSym > 29) throw new Error("Invalid distance symbol in DEFLATE stream");
+            const dist = INFLATE_DIST_BASE[dSym] + (INFLATE_DIST_EXTRA[dSym] ? readBits(INFLATE_DIST_EXTRA[dSym]) : 0);
+            if (dist <= 0 || dist > out.length) throw new Error("Invalid back-reference distance in DEFLATE stream");
+            checkOutLimit(out.length + len);
+            for (let k = 0; k < len; k++) out.push(out[out.length - dist]);
+          } else throw new Error("Invalid literal/length symbol in DEFLATE stream");
+        }
+      } else {
+        throw new Error("Invalid DEFLATE block type (3)");
+      }
+    }
+    return new Uint8Array(out);
+  }
+
   function parseZipEntries(bytes) {
-    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
+    const arr = ArrayBuffer.isView(bytes)
+      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : Object.prototype.toString.call(bytes) === "[object ArrayBuffer]"
+      ? new Uint8Array(bytes)
+      : new Uint8Array(bytes || 0);
+    if (arr.length < 22) throw new Error("Invalid ZIP: archive too small");
     const view = new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
     let eocdOffset = -1;
     const minOff = Math.max(0, arr.length - 65557);
     for (let i = arr.length - 22; i >= minOff; i--) {
       if (view.getUint32(i, true) === 0x06054b50) {
-        eocdOffset = i;
-        break;
+        const cLen = view.getUint16(i + 20, true);
+        if (i + 22 + cLen <= arr.length) {
+          eocdOffset = i;
+          break;
+        }
       }
     }
     if (eocdOffset < 0) throw new Error("Invalid ZIP: EOCD signature not found");
     const entryCount = view.getUint16(eocdOffset + 10, true);
+    if (entryCount > MAX_ZIP_ENTRIES) {
+      throw new Error(`Invalid ZIP: entry count exceeds safety limit (${MAX_ZIP_ENTRIES})`);
+    }
+    const cdSize = view.getUint32(eocdOffset + 12, true);
     let cdOffset = view.getUint32(eocdOffset + 16, true);
+    const cdEnd = cdOffset + cdSize;
+    if (cdOffset > arr.length || cdEnd > arr.length || cdEnd > eocdOffset) {
+      throw new Error("Invalid ZIP: Central Directory out of bounds");
+    }
+
     const out = [];
+    const usedSpans = [];
+    let totalInflated = 0;
     for (let n = 0; n < entryCount; n++) {
-      if (view.getUint32(cdOffset, true) !== 0x02014b50) {
-        throw new Error("Invalid ZIP: Central Directory signature mismatch");
+      if (cdOffset + 46 > cdEnd || view.getUint32(cdOffset, true) !== 0x02014b50) {
+        throw new Error("Invalid ZIP: Central Directory signature mismatch or out of bounds");
       }
       const method = view.getUint16(cdOffset + 10, true);
       const crc = view.getUint32(cdOffset + 16, true);
@@ -1841,29 +2418,291 @@
       const extraLen = view.getUint16(cdOffset + 30, true);
       const commentLen = view.getUint16(cdOffset + 32, true);
       const localOff = view.getUint32(cdOffset + 42, true);
+      const nextCdOff = cdOffset + 46 + nameLen + extraLen + commentLen;
+      if (nextCdOff > cdEnd) {
+        throw new Error("Invalid ZIP: Central Directory entry out of bounds");
+      }
       const name = utf8Decode(arr.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+      cdOffset = nextCdOff;
 
-      if (view.getUint32(localOff, true) !== 0x04034b50) {
-        throw new Error(`Invalid ZIP: Local header mismatch for ${name}`);
+      assertSafeZipEntryName(name);
+      if (uncompSize > MAX_ZIP_ENTRY_BYTES) {
+        throw new Error(`ZIP entry "${name}" exceeds ${Math.round(MAX_ZIP_ENTRY_BYTES / (1024 * 1024))} MiB entry limit`);
+      }
+      if (totalInflated + uncompSize > MAX_ZIP_TOTAL_INFLATED_BYTES) {
+        throw new Error(`ZIP archive exceeds ${Math.round(MAX_ZIP_TOTAL_INFLATED_BYTES / (1024 * 1024))} MiB total inflated limit`);
+      }
+      if (method === 8 && uncompSize > ZIP_EXPANSION_CHECK_THRESHOLD && uncompSize / Math.max(1, compSize) > MAX_ZIP_EXPANSION_RATIO) {
+        throw new Error(`ZIP entry "${name}" exceeds ${MAX_ZIP_EXPANSION_RATIO}x compression ratio limit`);
+      }
+
+      if (localOff + 30 > arr.length || view.getUint32(localOff, true) !== 0x04034b50) {
+        throw new Error(`Invalid ZIP: Local header mismatch or out of bounds for ${name}`);
       }
       const lhNameLen = view.getUint16(localOff + 26, true);
       const lhExtraLen = view.getUint16(localOff + 28, true);
       const dataStart = localOff + 30 + lhNameLen + lhExtraLen;
-      const data = arr.subarray(dataStart, dataStart + compSize);
-      const computedCrc = crc32(data);
+      const dataEnd = dataStart + compSize;
+      if (dataStart > arr.length || dataEnd > arr.length) {
+        throw new Error(`Invalid ZIP: entry payload out of bounds for ${name}`);
+      }
+      assertNoOverlapZipSpan(usedSpans, localOff, dataEnd, name);
+
+      const compData = arr.subarray(dataStart, dataEnd);
+      const remainingBudget = MAX_ZIP_TOTAL_INFLATED_BYTES - totalInflated;
+      let rawBytes;
+      if (method === 8) {
+        rawBytes = inflateRawBytes(compData, { maxBytes: Math.min(MAX_ZIP_ENTRY_BYTES, remainingBudget) });
+      } else {
+        if (compSize > MAX_ZIP_ENTRY_BYTES || compSize > remainingBudget) {
+          throw new Error(`ZIP entry "${name}" exceeds safety byte limit`);
+        }
+        rawBytes = compData;
+      }
+      totalInflated += rawBytes.length;
+      if (totalInflated > MAX_ZIP_TOTAL_INFLATED_BYTES) {
+        throw new Error(`ZIP archive exceeds ${Math.round(MAX_ZIP_TOTAL_INFLATED_BYTES / (1024 * 1024))} MiB total inflated limit`);
+      }
+
+      const computedCrc = crc32(rawBytes);
+      let cachedText = undefined;
       out.push({
         name,
         method,
         crc,
         computedCrc,
-        crcValid: method !== 0 || crc === computedCrc,
+        crcValid: (method !== 0 && method !== 8) || crc === computedCrc,
         size: uncompSize,
-        data,
-        text: method === 0 ? utf8Decode(data) : null,
+        data: rawBytes,
+        getText() {
+          if (cachedText === undefined) {
+            cachedText = method === 0 || method === 8 ? utf8Decode(rawBytes) : null;
+          }
+          return cachedText;
+        },
+        get text() {
+          return this.getText();
+        },
       });
-      cdOffset += 46 + nameLen + extraLen + commentLen;
     }
     return out;
+  }
+
+  function decodeXmlEntities(str) {
+    return String(str || "")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/&#([0-9]+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+      .replace(/&amp;/g, "&");
+  }
+
+  function stripYamlFrontmatter(markdown) {
+    const raw = String(markdown || "");
+    const m = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(raw);
+    if (!m) return { body: raw, frontmatterRaw: "", frontmatter: {} };
+    return {
+      body: raw.slice(m[0].length),
+      frontmatterRaw: m[1] || "",
+      frontmatter: parseFrontmatterBlock(raw).frontmatter,
+    };
+  }
+
+  /**
+   * Reverse Advisor / Reviewer Word (.docx) Margin-Comment Importer.
+   * Parses `word/comments.xml` + `word/document.xml` (STORE or DEFLATE) and aligns
+   * each Word margin comment back to its exact phrase/paragraph in `markdownText`,
+   * inserting `%% [Author]: Comment %%` non-destructively.
+   */
+  function importDocxCommentsToMarkdown(docxBytes, markdownText, opts) {
+    const o = opts || {};
+    const entries = parseZipEntries(docxBytes);
+    const commentsEntry = entries.find((e) => e.name === "word/comments.xml");
+    const docEntry = entries.find((e) => e.name === "word/document.xml");
+    if (!docEntry) {
+      const hasQdpx = entries.some((e) => /(?:^|\/)project\.qde$/i.test(e.name) || /\.qdc$/i.test(e.name));
+      const hasShareKit = entries.some((e) => /(?:^|\/)00_START_HERE\.md$/i.test(e.name) || /Methodology_Pack\.md$/i.test(e.name));
+      if (hasQdpx) {
+        throw new Error("Archive is missing word/document.xml — this is a REFI-QDA project (.qdpx), not a Word (.docx) manuscript. Open .qdpx archives in Qualitative Studio → REFI-QDA (.qdpx).");
+      }
+      if (hasShareKit) {
+        throw new Error("Archive is missing word/document.xml — this is a Colleague Share Kit (.zip), not a Word (.docx) manuscript. Open Share Kit .zip files in Command Center → Share & Diff.");
+      }
+      throw new Error("Archive is missing word/document.xml — not a valid Word (.docx) document.");
+    }
+    const srcMd = String(markdownText || "");
+    if (!commentsEntry || !commentsEntry.text) {
+      return { markdown: srcMd, totalComments: 0, matched: [], unmatched: [] };
+    }
+
+    // 1. Parse word/comments.xml
+    const commentById = new Map();
+    const cRe = /<w:comment\b([^>]*)>([\s\S]*?)<\/w:comment>/gi;
+    let cm;
+    while ((cm = cRe.exec(commentsEntry.text))) {
+      const attrs = cm[1] || "";
+      const idM = /\bw:id="([^"]+)"/i.exec(attrs);
+      if (!idM) continue;
+      const authorM = /\bw:author="([^"]*)"/i.exec(attrs);
+      const dateM = /\bw:date="([^"]*)"/i.exec(attrs);
+      const tParts = [];
+      const tRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi;
+      let tm;
+      while ((tm = tRe.exec(cm[2]))) tParts.push(decodeXmlEntities(tm[1]));
+      const text = tParts.join("").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      commentById.set(idM[1], {
+        id: idM[1],
+        author: decodeXmlEntities(authorM ? authorM[1] : "Reviewer").trim() || "Reviewer",
+        date: dateM ? dateM[1].slice(0, 10) : "",
+        text,
+        anchorText: "",
+        paragraphText: "",
+      });
+    }
+
+    // 2. Walk word/document.xml paragraphs to capture exact commentRangeStart..End anchor spans
+    if (docEntry && docEntry.text) {
+      const pRe = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/gi;
+      let pm;
+      const openIds = new Set();
+      while ((pm = pRe.exec(docEntry.text))) {
+        const pXml = pm[1];
+        let pText = "";
+        const tokRe = /<w:commentRangeStart\b[^>]*\bw:id="([^"]+)"[^>]*\/>|<w:commentRangeEnd\b[^>]*\bw:id="([^"]+)"[^>]*\/>|<w:commentReference\b[^>]*\bw:id="([^"]+)"[^>]*\/>|<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi;
+        let tk;
+        const touchedInPara = new Set();
+        while ((tk = tokRe.exec(pXml))) {
+          if (tk[1] !== undefined) {
+            openIds.add(tk[1]);
+            touchedInPara.add(tk[1]);
+          } else if (tk[2] !== undefined) {
+            openIds.delete(tk[2]);
+            touchedInPara.add(tk[2]);
+          } else if (tk[3] !== undefined) {
+            touchedInPara.add(tk[3]);
+          } else if (tk[4] !== undefined) {
+            const chunk = decodeXmlEntities(tk[4]);
+            pText += chunk;
+            for (const oid of openIds) {
+              const rec = commentById.get(oid);
+              if (rec) rec.anchorText += chunk;
+            }
+          }
+        }
+        const cleanPara = pText.replace(/\s+/g, " ").trim();
+        for (const tid of touchedInPara) {
+          const rec = commentById.get(tid);
+          if (rec && !rec.paragraphText) rec.paragraphText = cleanPara;
+        }
+      }
+    }
+
+    // 3. Match each comment back to markdownText (outside YAML frontmatter)
+    const { body, frontmatterRaw } = stripYamlFrontmatter(srcMd);
+    const fmPrefix = frontmatterRaw ? srcMd.slice(0, srcMd.length - body.length) : "";
+    let workingBody = body;
+    const matched = [];
+    const unmatched = [];
+
+    const normAlpha = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/%%[\s\S]*?%%/g, "")
+        .replace(/\[@[^\]]+\]/g, "")
+        .replace(/[^a-z0-9\u00C0-\u024F]+/gi, " ")
+        .trim();
+
+    for (const rec of commentById.values()) {
+      const tagPrefix = o.includeDate && rec.date ? `[${rec.author} · ${rec.date}]` : `[${rec.author}]`;
+      const commentToken = `%% ${tagPrefix}: ${rec.text} %%`;
+      if (workingBody.includes(rec.text)) {
+        matched.push({ id: rec.id, author: rec.author, text: rec.text, anchor: rec.anchorText || rec.paragraphText, status: "already-present" });
+        continue;
+      }
+
+      const candidates = [rec.anchorText, rec.paragraphText]
+        .map((s) => String(s || "").replace(/\s+/g, " ").trim())
+        .filter((s) => s.length >= 6);
+
+      let insertPos = -1;
+      let matchedAnchor = "";
+
+      // Pass A: Exact substring match in Markdown body
+      for (const cand of candidates) {
+        const idx = workingBody.indexOf(cand);
+        if (idx >= 0) {
+          insertPos = idx + cand.length;
+          matchedAnchor = cand;
+          break;
+        }
+        // Try trailing 48-char phrase (survives inline Markdown citation differences)
+        if (cand.length > 48) {
+          const tail = cand.slice(-48).trim();
+          const tIdx = workingBody.indexOf(tail);
+          if (tIdx >= 0) {
+            insertPos = tIdx + tail.length;
+            matchedAnchor = tail;
+            break;
+          }
+        }
+      }
+
+      // Pass B: Paragraph-level normalized lexical overlap
+      if (insertPos < 0 && candidates.length) {
+        const wantWords = new Set(normAlpha(candidates[0]).split(/\s+/).filter((w) => w.length >= 4));
+        if (wantWords.size >= 2) {
+          const lines = workingBody.split("\n");
+          let bestLine = -1;
+          let bestScore = 0;
+          let charCursor = 0;
+          const lineEnds = [];
+          for (let li = 0; li < lines.length; li++) {
+            const ln = lines[li];
+            lineEnds.push(charCursor + ln.length);
+            charCursor += ln.length + 1;
+            if (!ln.trim() || ln.trim().startsWith("#") || ln.trim().startsWith("```")) continue;
+            const lw = normAlpha(ln).split(/\s+/).filter((w) => w.length >= 4);
+            let hits = 0;
+            for (const w of lw) if (wantWords.has(w)) hits++;
+            const score = hits / Math.max(1, wantWords.size);
+            if (score > bestScore && hits >= 2) {
+              bestScore = score;
+              bestLine = li;
+            }
+          }
+          if (bestLine >= 0 && bestScore >= 0.35) {
+            insertPos = lineEnds[bestLine];
+            matchedAnchor = lines[bestLine].trim().slice(0, 80);
+          }
+        }
+      }
+
+      if (insertPos >= 0) {
+        workingBody = `${workingBody.slice(0, insertPos)} ${commentToken}${workingBody.slice(insertPos)}`;
+        matched.push({ id: rec.id, author: rec.author, date: rec.date, text: rec.text, anchor: matchedAnchor, status: "injected" });
+      } else {
+        unmatched.push({ id: rec.id, author: rec.author, date: rec.date, text: rec.text, anchor: rec.anchorText || rec.paragraphText });
+      }
+    }
+
+    if (unmatched.length && o.appendUnmatchedSection !== false) {
+      const appendix = [
+        "",
+        "## Unanchored Reviewer Comments (Imported from Word)",
+        ...unmatched.map((u) => `- %% [${u.author}]: ${u.text} %% *(Word anchor: "${(u.anchor || "").slice(0, 80)}")*`),
+      ].join("\n");
+      workingBody = workingBody.replace(/\s*$/, "") + "\n" + appendix + "\n";
+    }
+
+    return {
+      markdown: fmPrefix + workingBody,
+      totalComments: commentById.size,
+      matched,
+      unmatched,
+    };
   }
 
   // ── Pure-JS OOXML (.docx) Compiler ───────────────────────────────────────────
@@ -1890,6 +2729,7 @@
         type: it.type || (it.containerTitle ? "article-journal" : "book"),
         title: it.workTitle || it.citekey || "Untitled",
       };
+      if (it.citekey) itemData["citation-key"] = normalizeCitekey(it.citekey);
       if (cslAuthors.length) itemData.author = cslAuthors;
       if (it.year != null) itemData.issued = { "date-parts": [[Number(it.year)]] };
       if (it.containerTitle) itemData["container-title"] = it.containerTitle;
@@ -2041,24 +2881,59 @@
       return { markdown: md, itemMap: citedMap, allItems: [...idMap.values()] };
     }
     const items = Array.isArray(inp.items) ? inp.items : [];
-    const md = String(inp.markdown || "");
+    const strippedFm = stripYamlFrontmatter(String(inp.markdown || ""));
+    const md = strippedFm.body;
+    const effectiveHeading = inp.heading || (strippedFm.frontmatter && strippedFm.frontmatter.title) || "";
     const header = [];
-    if (inp.heading && !/^#\s+/.test(md.trim())) header.push(`# ${inp.heading}`);
+    if (effectiveHeading && !/^#\s+/.test(md.trim())) header.push(`# ${effectiveHeading}`);
     if (inp.authors && header.length) header.push(`*${inp.authors}*`);
     const fullMd = header.length ? `${header.join("\n\n")}\n\n${md}` : md;
     return { markdown: fullMd, itemMap: toItemMapByCitekey(items), allItems: items };
   }
 
-  function compileDocx(input, opts) {
-    const o = opts || {};
+  function normalizeCompileArgs(input, arg2, arg3) {
+    if (typeof input === "string") {
+      if (Array.isArray(arg2)) {
+        const o = arg3 && typeof arg3 === "object" ? arg3 : {};
+        return {
+          input: {
+            markdown: input,
+            items: arg2,
+            heading: o.heading || o.title || "",
+            authors: o.authors || "",
+          },
+          opts: o,
+        };
+      }
+      const o = arg2 && typeof arg2 === "object" ? arg2 : {};
+      return {
+        input: {
+          markdown: input,
+          items: Array.isArray(o.items) ? o.items : [],
+          heading: o.heading || o.title || "",
+          authors: o.authors || "",
+        },
+        opts: o,
+      };
+    }
+    return {
+      input: input || {},
+      opts: arg2 && typeof arg2 === "object" ? arg2 : {},
+    };
+  }
+
+  function compileDocx(input, arg2, arg3) {
+    const normArgs = normalizeCompileArgs(input, arg2, arg3);
+    const inp = normArgs.input;
+    const o = normArgs.opts;
     const style = String(o.style || "apa7").toLowerCase();
     const includeComments = o.includeComments !== false;
-    const zoteroFieldCodes = Boolean(o.zoteroFieldCodes);
+    const zoteroFieldCodes = Boolean(o.zoteroFieldCodes || o.embedZoteroFields);
     const embedAuditMetadata = o.auditMetadata || null;
     const commentAuthor = cleanStr(o.commentAuthor || "Evidence Loom");
     const dateIso = cleanStr(o.dateIso || new Date().toISOString());
 
-    const built = buildInputMarkdownAndItems(input);
+    const built = buildInputMarkdownAndItems(inp);
     const pre = preprocessMarkdown(built.markdown, { keepCommentTokens: includeComments, calloutMode: "blockquote" });
     const comments = includeComments ? [...pre.comments] : [];
 
@@ -2205,18 +3080,78 @@
 
   // ── Additional Emitters: LaTeX (.tex), Quarto (.qmd), Typst (.typ) ──────────
 
+  const LATEX_ESCAPE_MAP = {
+    "\\": "\\textbackslash{}",
+    "&": "\\&",
+    "%": "\\%",
+    "$": "\\$",
+    "#": "\\#",
+    "_": "\\_",
+    "{": "\\{",
+    "}": "\\}",
+    "~": "\\textasciitilde{}",
+    "^": "\\textasciicircum{}",
+  };
+
   function escapeLatex(str) {
-    return String(str == null ? "" : str)
-      .replace(/\\/g, "\\textbackslash{}")
-      .replace(/([&%$#_{}])/g, "\\$1")
-      .replace(/~/g, "\\textasciitilde{}")
-      .replace(/\^/g, "\\textasciicircum{}");
+    return String(str == null ? "" : str).replace(/[\\&%$#_{}~^]/g, (ch) => LATEX_ESCAPE_MAP[ch] || ch);
+  }
+
+  function escapeBibtexValue(str, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const raw = String(str == null ? "" : str).replace(/\r?\n/g, " ");
+    const out = [];
+    const openBraceStack = [];
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === "\\") {
+        const nextCh = i + 1 < raw.length ? raw[i + 1] : "";
+        const afterNext = i + 2 < raw.length ? raw[i + 2] : "";
+        const isPunctEscape = nextCh && /[&%#$_{}~^'"`=.]/.test(nextCh);
+        const isAccentCmd = nextCh && /[uvHcdbrt]/.test(nextCh) && afterNext === "{";
+        if (isPunctEscape || isAccentCmd) {
+          // Preserve already-escaped sequences (e.g. \&, \%, \{, \}, LaTeX accents like \c{c})
+          out.push(ch + nextCh);
+          i++;
+          continue;
+        }
+        out.push("\\textbackslash{}");
+        continue;
+      }
+      if (ch === "%" || ch === "#" || ch === "&" || ch === "$") {
+        out.push("\\" + ch);
+      } else if (ch === "_" && !o.rawIdentifier) {
+        out.push("\\_");
+      } else if (ch === "^" && !o.rawIdentifier) {
+        out.push("\\textasciicircum{}");
+      } else if (ch === "~" && !o.rawIdentifier) {
+        out.push("\\textasciitilde{}");
+      } else if (ch === "{") {
+        openBraceStack.push(out.length);
+        out.push("{");
+      } else if (ch === "}") {
+        if (openBraceStack.length > 0) {
+          openBraceStack.pop();
+          out.push("}");
+        } else {
+          out.push("\\}");
+        }
+      } else {
+        out.push(ch);
+      }
+    }
+    for (let j = 0; j < openBraceStack.length; j++) {
+      out[openBraceStack[j]] = "\\{";
+    }
+    return out.join("");
   }
 
   function escapeTypst(str) {
     return String(str == null ? "" : str)
       .replace(/\\/g, "\\\\")
-      .replace(/([#*_\[\]$@<>`])/g, "\\$1");
+      .replace(/([#*_\[\]$@<>`])/g, "\\$1")
+      .replace(/\/\//g, "\\/\\/")
+      .replace(/\/\*/g, "\\/\\*");
   }
 
   function formatBibtexEntry(item) {
@@ -2227,15 +3162,15 @@
       .map((a) => (a.family ? (a.given ? `${a.family}, ${a.given}` : a.family) : a.literal || "Unknown"))
       .join(" and ");
     const fields = [];
-    if (authors) fields.push(`  author = {${authors}}`);
-    if (it.workTitle) fields.push(`  title = {${it.workTitle}}`);
-    if (it.year != null) fields.push(`  year = {${it.year}}`);
-    if (it.containerTitle) fields.push(`  journal = {${it.containerTitle}}`);
-    if (it.volume) fields.push(`  volume = {${it.volume}}`);
-    if (it.issue) fields.push(`  number = {${it.issue}}`);
-    if (it.pages) fields.push(`  pages = {${it.pages}}`);
-    if (it.publisher) fields.push(`  publisher = {${it.publisher}}`);
-    if (it.doi) fields.push(`  doi = {${it.doi}}`);
+    if (authors) fields.push(`  author = {${escapeBibtexValue(authors)}}`);
+    if (it.workTitle) fields.push(`  title = {${escapeBibtexValue(it.workTitle)}}`);
+    if (it.year != null) fields.push(`  year = {${escapeBibtexValue(it.year)}}`);
+    if (it.containerTitle) fields.push(`  journal = {${escapeBibtexValue(it.containerTitle)}}`);
+    if (it.volume) fields.push(`  volume = {${escapeBibtexValue(it.volume)}}`);
+    if (it.issue) fields.push(`  number = {${escapeBibtexValue(it.issue)}}`);
+    if (it.pages) fields.push(`  pages = {${escapeBibtexValue(it.pages)}}`);
+    if (it.publisher) fields.push(`  publisher = {${escapeBibtexValue(it.publisher)}}`);
+    if (it.doi) fields.push(`  doi = {${escapeBibtexValue(it.doi, { rawIdentifier: true })}}`);
     return `@${entryType}{${key},\n${fields.join(",\n")}\n}`;
   }
 
@@ -2252,11 +3187,13 @@
     return unique.map(formatBibtexEntry).join("\n\n") + (unique.length ? "\n" : "");
   }
 
-  function compileLatex(input, opts) {
-    const o = opts || {};
+  function compileLatex(input, arg2, arg3) {
+    const normArgs = normalizeCompileArgs(input, arg2, arg3);
+    const inp = normArgs.input;
+    const o = normArgs.opts;
     const bibName = cleanStr(o.bibName || "references").replace(/\.bib$/i, "");
     const style = String(o.style || "apa7").toLowerCase();
-    const built = buildInputMarkdownAndItems(input);
+    const built = buildInputMarkdownAndItems(inp);
     const pre = preprocessMarkdown(built.markdown, { keepCommentTokens: true, calloutMode: "blockquote" });
     const citeRes = replaceCitationsInText(pre.text, built.itemMap, style, { emitTokens: true });
     const citedItems = citeRes.citedKeys.map((k) => built.itemMap.get(k)).filter(Boolean);
@@ -2273,26 +3210,46 @@
     ];
 
     if (o.auditMetadata && o.auditMetadata.status) {
-      lines.push(`% Provenance Gate: ${o.auditMetadata.status} (score ${o.auditMetadata.score != null ? o.auditMetadata.score : "n/a"}/100)`);
-      if (o.auditMetadata.overrideReason) lines.push(`% Override Reason: ${o.auditMetadata.overrideReason}`);
+      const safeStatus = String(o.auditMetadata.status).replace(/[\r\n]+/g, " ").trim();
+      lines.push(`% Provenance Gate: ${safeStatus} (score ${o.auditMetadata.score != null ? o.auditMetadata.score : "n/a"}/100)`);
+      if (o.auditMetadata.overrideReason) {
+        const safeReason = String(o.auditMetadata.overrideReason).replace(/[\r\n]+/g, " ").trim();
+        lines.push(`% Override Reason: ${safeReason}`);
+      }
       lines.push("");
     }
 
-    const convertLine = (raw) => {
-      let s = escapeLatex(raw);
-      s = s.replace(/\uE001LOOMCMT:(\d+)\uE002/g, (_, id) => {
+    const extractLineComments = (raw) => {
+      const found = [];
+      const cleaned = String(raw || "").replace(/\uE001LOOMCMT:(\d+)\uE002/g, (_, id) => {
         const c = pre.comments[Number(id)];
-        return c ? ` % ${c.text.replace(/\r?\n/g, " ")}` : "";
+        if (c && c.text) found.push(c.text.replace(/\r?\n/g, " ").trim());
+        return "";
       });
+      return {
+        text: found.length ? cleanInlineCommentPunctuation(cleaned).trim() : cleaned,
+        comments: found,
+      };
+    };
+
+    const convertLine = (raw) => {
+      const ex = extractLineComments(raw);
+      let s = escapeLatex(ex.text);
       s = s.replace(/\uE003LOOMCITE:(\d+)\uE004/g, (_, id) => {
         const tok = citeRes.citationTokens[Number(id)];
         if (!tok) return "";
         const keys = tok.refs.map((r) => r.citekey).join(",");
         const page = tok.refs.length === 1 && tok.refs[0].page ? `[p.~${escapeLatex(tok.refs[0].page)}]` : "";
-        return `\\parencite${page}{${keys}}`;
+        return `\\citep${page}{${keys}}`;
       });
       s = s.replace(/\*\*([^*]+)\*\*/g, "\\textbf{$1}").replace(/\*([^*]+)\*/g, "\\textit{$1}");
-      return s;
+      return { text: s, comments: ex.comments };
+    };
+
+    const pushLatexComments = (comments) => {
+      for (const ct of comments) {
+        if (ct) lines.push(`% ${ct}`);
+      }
     };
 
     for (const rawLine of citeRes.text.split(/\r?\n/)) {
@@ -2301,16 +3258,29 @@
         lines.push("");
         continue;
       }
-      if (line.startsWith("# ")) lines.push(`\\section{${convertLine(line.slice(2).trim())}}`);
-      else if (line.startsWith("## ")) lines.push(`\\subsection{${convertLine(line.slice(3).trim())}}`);
-      else if (line.startsWith("### ")) lines.push(`\\subsubsection{${convertLine(line.slice(4).trim())}}`);
-      else if (line.startsWith(">")) lines.push(`\\begin{quote}\n${convertLine(line.replace(/^>\s?/, "").trim())}\n\\end{quote}`);
-      else if (/^\uE001LOOMCMT:(\d+)\uE002$/.test(line)) {
-        const m = /^\uE001LOOMCMT:(\d+)\uE002$/.exec(line);
-        const c = pre.comments[Number(m[1])];
-        if (c) lines.push(`% ${c.text.replace(/\r?\n/g, " ")}`);
+      if (line.startsWith("# ")) {
+        const r = convertLine(line.slice(2).trim());
+        lines.push(`\\section{${r.text}}`);
+        pushLatexComments(r.comments);
+      } else if (line.startsWith("## ")) {
+        const r = convertLine(line.slice(3).trim());
+        lines.push(`\\subsection{${r.text}}`);
+        pushLatexComments(r.comments);
+      } else if (line.startsWith("### ")) {
+        const r = convertLine(line.slice(4).trim());
+        lines.push(`\\subsubsection{${r.text}}`);
+        pushLatexComments(r.comments);
+      } else if (line.startsWith(">")) {
+        const r = convertLine(line.replace(/^>\s?/, "").trim());
+        lines.push(`\\begin{quote}\n${r.text}\n\\end{quote}`);
+        pushLatexComments(r.comments);
+      } else if (/^(?:\uE001LOOMCMT:(\d+)\uE002\s*)+$/.test(line)) {
+        const r = extractLineComments(line);
+        pushLatexComments(r.comments);
       } else {
-        lines.push(convertLine(line));
+        const r = convertLine(line);
+        lines.push(r.text);
+        pushLatexComments(r.comments);
       }
     }
 
@@ -2327,26 +3297,30 @@
     };
   }
 
-  function compileQuarto(input, opts) {
-    const o = opts || {};
+  function compileQuarto(input, arg2, arg3) {
+    const normArgs = normalizeCompileArgs(input, arg2, arg3);
+    const inp = normArgs.input;
+    const o = normArgs.opts;
     const bibFile = cleanStr(o.bibFile || "references.bib");
     const style = String(o.style || "apa7").toLowerCase();
-    const built = buildInputMarkdownAndItems(input);
+    const built = buildInputMarkdownAndItems(inp);
     const pre = preprocessMarkdown(built.markdown, { keepCommentTokens: true, calloutMode: "blockquote" });
     const citeRes = replaceCitationsInText(pre.text, built.itemMap, style, { emitTokens: true });
     const citedItems = citeRes.citedKeys.map((k) => built.itemMap.get(k)).filter(Boolean);
 
-    const heading = (input && input.outline && input.outline.heading) || (input && input.heading) || "Manuscript";
-    const authors = (input && input.outline && input.outline.authors) || (input && input.authors) || "";
-    const fm = ["---", `title: "${String(heading).replace(/"/g, '\\"')}"`];
-    if (authors) fm.push(`author: "${String(authors).replace(/"/g, '\\"')}"`);
-    fm.push(`bibliography: ${bibFile}`);
+    const heading = (inp && inp.outline && inp.outline.heading) || (inp && inp.heading) || o.title || "Manuscript";
+    const authors = (inp && inp.outline && inp.outline.authors) || (inp && inp.authors) || o.authors || "";
+    const yamlScalar = (v) => JSON.stringify(String(v == null ? "" : v).replace(/[\r\n]+/g, " ").trim());
+    const fm = ["---", `title: ${yamlScalar(heading)}`];
+    if (authors) fm.push(`author: ${yamlScalar(authors)}`);
+    const safeBib = String(bibFile || "references.bib").replace(/[\r\n]+/g, " ").trim();
+    fm.push(`bibliography: ${/^[A-Za-z0-9._/-]+$/.test(safeBib) ? safeBib : yamlScalar(safeBib)}`);
     fm.push(`format: pdf`);
     if (o.auditMetadata && o.auditMetadata.status) {
       fm.push("provenance-audit:");
-      fm.push(`  status: "${o.auditMetadata.status}"`);
-      if (o.auditMetadata.score != null) fm.push(`  score: ${o.auditMetadata.score}`);
-      if (o.auditMetadata.overrideReason) fm.push(`  override-reason: "${String(o.auditMetadata.overrideReason).replace(/"/g, '\\"')}"`);
+      fm.push(`  status: ${yamlScalar(o.auditMetadata.status)}`);
+      if (o.auditMetadata.score != null) fm.push(`  score: ${Number(o.auditMetadata.score) || 0}`);
+      if (o.auditMetadata.overrideReason) fm.push(`  override-reason: ${yamlScalar(o.auditMetadata.overrideReason)}`);
     }
     fm.push("---", "");
 
@@ -2372,11 +3346,13 @@
     };
   }
 
-  function compileTypst(input, opts) {
-    const o = opts || {};
+  function compileTypst(input, arg2, arg3) {
+    const normArgs = normalizeCompileArgs(input, arg2, arg3);
+    const inp = normArgs.input;
+    const o = normArgs.opts;
     const bibFile = cleanStr(o.bibFile || "references.bib");
     const style = String(o.style || "apa7").toLowerCase();
-    const built = buildInputMarkdownAndItems(input);
+    const built = buildInputMarkdownAndItems(inp);
     const pre = preprocessMarkdown(built.markdown, { keepCommentTokens: true, calloutMode: "blockquote" });
     const citeRes = replaceCitationsInText(pre.text, built.itemMap, style, { emitTokens: true });
     const citedItems = citeRes.citedKeys.map((k) => built.itemMap.get(k)).filter(Boolean);
@@ -2387,17 +3363,56 @@
       "",
     ];
     if (o.auditMetadata && o.auditMetadata.status) {
-      lines.push(`// Provenance Gate: ${o.auditMetadata.status} (score ${o.auditMetadata.score != null ? o.auditMetadata.score : "n/a"}/100)`);
-      if (o.auditMetadata.overrideReason) lines.push(`// Override Reason: ${o.auditMetadata.overrideReason}`);
+      const safeStatus = String(o.auditMetadata.status).replace(/[\r\n]+/g, " ").trim();
+      lines.push(`// Provenance Gate: ${safeStatus} (score ${o.auditMetadata.score != null ? o.auditMetadata.score : "n/a"}/100)`);
+      if (o.auditMetadata.overrideReason) {
+        const safeReason = String(o.auditMetadata.overrideReason).replace(/[\r\n]+/g, " ").trim();
+        lines.push(`// Override Reason: ${safeReason}`);
+      }
       lines.push("");
     }
 
-    const convertTypst = (raw) => {
-      let s = escapeTypst(raw);
-      s = s.replace(/\uE001LOOMCMT:(\d+)\uE002/g, (_, id) => {
+    const extractTypstComments = (raw) => {
+      const found = [];
+      const cleaned = String(raw || "").replace(/\uE001LOOMCMT:(\d+)\uE002/g, (_, id) => {
         const c = pre.comments[Number(id)];
-        return c ? ` // ${c.text.replace(/\r?\n/g, " ")}` : "";
+        if (c && c.text) found.push(c.text.replace(/\r?\n/g, " ").trim());
+        return "";
       });
+      return {
+        text: found.length ? cleanInlineCommentPunctuation(cleaned).trim() : cleaned,
+        comments: found,
+      };
+    };
+
+    const convertTypst = (raw) => {
+      const ex = extractTypstComments(raw);
+      const emphStash = [];
+      const citeStash = [];
+      let s = ex.text.replace(/\uE003LOOMCITE:(\d+)\uE004/g, (tok) => {
+        const idx = citeStash.length;
+        citeStash.push(tok);
+        return `\uE00AL${idx}\uE00B`;
+      });
+      s = s.replace(/->/g, "\u2192");
+      s = s.replace(/\*\*([^*\n]+)\*\*/g, (_, inner) => {
+        const idx = emphStash.length;
+        emphStash.push({ kind: "bold", text: inner });
+        return `\uE007E${idx}\uE008`;
+      });
+      s = s.replace(/\*([^*\n]+)\*/g, (_, inner) => {
+        const idx = emphStash.length;
+        emphStash.push({ kind: "italic", text: inner });
+        return `\uE007E${idx}\uE008`;
+      });
+      s = escapeTypst(s);
+      s = s.replace(/\uE007E(\d+)\uE008/g, (_, idx) => {
+        const entry = emphStash[Number(idx)];
+        if (!entry) return "";
+        const escapedInner = escapeTypst(entry.text);
+        return entry.kind === "bold" ? `*${escapedInner}*` : `_${escapedInner}_`;
+      });
+      s = s.replace(/\uE00AL(\d+)\uE00B/g, (_, idx) => citeStash[Number(idx)] || "");
       s = s.replace(/\uE003LOOMCITE:(\d+)\uE004/g, (_, id) => {
         const tok = citeRes.citationTokens[Number(id)];
         if (!tok) return "";
@@ -2405,7 +3420,13 @@
           .map((r) => (r.page ? `#cite(<${r.citekey}>, supplement: [p. ${escapeTypst(r.page)}])` : `#cite(<${r.citekey}>)`))
           .join(" ");
       });
-      return s;
+      return { text: s, comments: ex.comments };
+    };
+
+    const pushTypstComments = (comments) => {
+      for (const ct of comments) {
+        if (ct) lines.push(`// ${ct}`);
+      }
     };
 
     for (const rawLine of citeRes.text.split(/\r?\n/)) {
@@ -2414,16 +3435,29 @@
         lines.push("");
         continue;
       }
-      if (line.startsWith("# ")) lines.push(`= ${convertTypst(line.slice(2).trim())}`);
-      else if (line.startsWith("## ")) lines.push(`== ${convertTypst(line.slice(3).trim())}`);
-      else if (line.startsWith("### ")) lines.push(`=== ${convertTypst(line.slice(4).trim())}`);
-      else if (line.startsWith(">")) lines.push(`#quote(block: true)[${convertTypst(line.replace(/^>\s?/, "").trim())}]`);
-      else if (/^\uE001LOOMCMT:(\d+)\uE002$/.test(line)) {
-        const m = /^\uE001LOOMCMT:(\d+)\uE002$/.exec(line);
-        const c = pre.comments[Number(m[1])];
-        if (c) lines.push(`// ${c.text.replace(/\r?\n/g, " ")}`);
+      if (line.startsWith("# ")) {
+        const r = convertTypst(line.slice(2).trim());
+        lines.push(`= ${r.text}`);
+        pushTypstComments(r.comments);
+      } else if (line.startsWith("## ")) {
+        const r = convertTypst(line.slice(3).trim());
+        lines.push(`== ${r.text}`);
+        pushTypstComments(r.comments);
+      } else if (line.startsWith("### ")) {
+        const r = convertTypst(line.slice(4).trim());
+        lines.push(`=== ${r.text}`);
+        pushTypstComments(r.comments);
+      } else if (line.startsWith(">")) {
+        const r = convertTypst(line.replace(/^>\s?/, "").trim());
+        lines.push(`#quote(block: true)[${r.text}]`);
+        pushTypstComments(r.comments);
+      } else if (/^(?:\uE001LOOMCMT:(\d+)\uE002\s*)+$/.test(line)) {
+        const r = extractTypstComments(line);
+        pushTypstComments(r.comments);
       } else {
-        lines.push(convertTypst(line));
+        const r = convertTypst(line);
+        lines.push(r.text);
+        pushTypstComments(r.comments);
       }
     }
 
@@ -2432,6 +3466,61 @@
     return {
       typ: lines.join("\n").replace(/\n{3,}/g, "\n\n"),
       bib: buildBibFile(citedItems),
+      stats: {
+        citations: citeRes.citationTokens.length,
+        references: citedItems.length,
+        comments: pre.comments.length,
+      },
+    };
+  }
+
+  function compileCleanMarkdown(input, arg2, arg3) {
+    const normArgs = normalizeCompileArgs(input, arg2, arg3);
+    const inp = normArgs.input;
+    const o = normArgs.opts;
+    const style = String(o.style || "apa7").toLowerCase();
+    const includeFrontmatter = o.includeFrontmatter === true;
+    const includeReferences = o.includeReferences !== false;
+    const built = buildInputMarkdownAndItems(inp);
+    const pre = preprocessMarkdown(built.markdown, { keepCommentTokens: false, calloutMode: "blockquote" });
+    const citeRes = replaceCitationsInText(pre.text, built.itemMap, style, { emitTokens: false });
+    const citedItems = citeRes.citedKeys.map((k) => built.itemMap.get(k)).filter(Boolean);
+
+    const blocks = [];
+    if (includeFrontmatter) {
+      const heading = (inp && inp.outline && inp.outline.heading) || (inp && inp.heading) || o.title || "Manuscript";
+      const authors = (inp && inp.outline && inp.outline.authors) || (inp && inp.authors) || o.authors || "";
+      blocks.push("---");
+      blocks.push(`title: "${String(heading).replace(/"/g, '\\"')}"`);
+      if (authors) blocks.push(`author: "${String(authors).replace(/"/g, '\\"')}"`);
+      blocks.push(`csl-style: ${style}`);
+      if (o.auditMetadata && o.auditMetadata.status) {
+        blocks.push("provenance-audit:");
+        blocks.push(`  status: "${o.auditMetadata.status}"`);
+        if (o.auditMetadata.score != null) blocks.push(`  score: ${o.auditMetadata.score}`);
+        if (o.auditMetadata.overrideReason) {
+          blocks.push(`  override-reason: "${String(o.auditMetadata.overrideReason).replace(/"/g, '\\"')}"`);
+        }
+      }
+      blocks.push("---");
+      blocks.push("");
+    }
+
+    blocks.push(citeRes.text.replace(/\n{3,}/g, "\n\n").trim());
+
+    if (includeReferences && citedItems.length) {
+      const bib = formatBibliography(citedItems, style, { citationOrder: citeRes.citationOrder });
+      blocks.push("");
+      blocks.push("## References");
+      blocks.push("");
+      for (const entry of bib) {
+        blocks.push(entry.markdown);
+        blocks.push("");
+      }
+    }
+
+    return {
+      markdown: blocks.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n",
       stats: {
         citations: citeRes.citationTokens.length,
         references: citedItems.length,
@@ -2884,6 +3973,8 @@
 
   // ── Pure-Vector Bento SVGs (Copper-Terracotta #fb923c -> #c2410c) ────────────
 
+  let _loomSvgUid = 0;
+
   function renderLoomLogoBentoSVG(theme) {
     const isLight = theme === "light";
     const bg = isLight ? "#f8fafc" : "#0b101b";
@@ -2895,7 +3986,7 @@
     const hubBot = isLight ? "#9a3412" : "#c2410c";
     const ok = isLight ? "#059669" : "#34d399";
     const warn = isLight ? "#d97706" : "#fbbf24";
-    const gradId = `el-logo-hub-${isLight ? "light" : "dark"}`;
+    const gradId = `el-logo-hub-${isLight ? "light" : "dark"}-${++_loomSvgUid}`;
 
     return [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 46" width="76" height="46" role="img" aria-label="Evidence Loom logo">`,
@@ -3001,6 +4092,27 @@
       ].join("");
     }
 
+    if (tabId === "rebuttal") {
+      return [
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 56" width="144" height="56" role="img" aria-label="Peer-Review R&amp;R Rebuttal Studio banner">`,
+        `<rect x="0.5" y="0.5" width="143" height="55" rx="10" fill="${bg}" stroke="${stroke}" stroke-width="1"/>`,
+        `<rect x="6" y="7" width="54" height="42" rx="6" fill="${cell}" stroke="${warn}" stroke-opacity="0.65"/>`,
+        `<rect x="12" y="13" width="24" height="3.2" rx="1.6" fill="${warn}"/>`,
+        `<rect x="12" y="21" width="40" height="2.4" rx="1.2" fill="${muted}" opacity="0.72"/>`,
+        `<rect x="12" y="27" width="34" height="2.4" rx="1.2" fill="${muted}" opacity="0.58"/>`,
+        `<rect x="12" y="34" width="20" height="8" rx="3" fill="${warn}" fill-opacity="0.2" stroke="${warn}" stroke-opacity="0.6"/>`,
+        `<path d="M60 28 H74" stroke="${acc}" stroke-width="1.6" stroke-linecap="round"/>`,
+        `<path d="M70 23 L75 28 L70 33" fill="none" stroke="${acc}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+        `<rect x="78" y="7" width="60" height="42" rx="6" fill="${cell2}" stroke="${ok}" stroke-opacity="0.65"/>`,
+        `<rect x="84" y="13" width="30" height="3.2" rx="1.6" fill="${ok}"/>`,
+        `<rect x="84" y="21" width="46" height="2.4" rx="1.2" fill="${muted}" opacity="0.78"/>`,
+        `<rect x="84" y="27" width="38" height="2.4" rx="1.2" fill="${muted}" opacity="0.6"/>`,
+        `<rect x="84" y="34" width="28" height="8" rx="3" fill="${ok}" fill-opacity="0.2" stroke="${ok}" stroke-opacity="0.6"/>`,
+        `<circle cx="128" cy="38" r="3" fill="${ok}"/>`,
+        `</svg>`,
+      ].join("");
+    }
+
     // Default: "outline"
     return [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 56" width="144" height="56" role="img" aria-label="Outline Loom banner">`,
@@ -3020,12 +4132,804 @@
     ].join("");
   }
 
+  // ── Peer-Review "Revise & Resubmit (R&R)" Rebuttal Studio (Pure JS) ──────────
+
+  const REBUTTAL_STATUSES = ["open", "drafted", "verified", "addressed"];
+
+  function normalizeRebuttalStatus(raw) {
+    const s = String(raw || "open").trim().toLowerCase();
+    return REBUTTAL_STATUSES.includes(s) ? s : "open";
+  }
+
+  function extractCitekeysFromText(text) {
+    const out = [];
+    const seen = new Set();
+    const re = /@([A-Za-z0-9_:.+-]+)/g;
+    let m;
+    while ((m = re.exec(String(text || "")))) {
+      const k = m[1].replace(/[.,;:!?)]+$/, "");
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        out.push(k);
+      }
+    }
+    return out;
+  }
+
+  function normalizeRebuttalCard(raw, idx) {
+    const r = raw && typeof raw === "object" ? raw : {};
+    const index = typeof idx === "number" ? idx : 0;
+    const reviewer = cleanStr(r.reviewer || "Reviewer #1");
+    const code = cleanStr(r.code || `R1.${index + 1}`);
+    const response = String(r.response || "").trim();
+    const explicitKeys = Array.isArray(r.citekeys) ? r.citekeys.map((k) => cleanStr(k).replace(/^@/, "")).filter(Boolean) : [];
+    const inferredKeys = extractCitekeysFromText(response + " " + String(r.afterExcerpt || ""));
+    const citekeys = [...new Set([...explicitKeys, ...inferredKeys])];
+    return {
+      id: cleanStr(r.id || `rr-${Date.now().toString(36)}-${index + 1}`),
+      reviewer,
+      code,
+      status: normalizeRebuttalStatus(r.status),
+      critique: String(r.critique || "").trim(),
+      response,
+      beforeExcerpt: String(r.beforeExcerpt || "").trim(),
+      afterExcerpt: String(r.afterExcerpt || "").trim(),
+      sectionRef: cleanStr(r.sectionRef || ""),
+      sourceAnchor: cleanStr(r.sourceAnchor || ""),
+      citekeys,
+      provenanceStatus: normalizeAuditStatus(r.provenanceStatus || "unaudited"),
+    };
+  }
+
+  function reviewerCodePrefix(reviewerLabel) {
+    const s = String(reviewerLabel || "").trim();
+    const mNum = /reviewer\s*#?\s*(\d+)/i.exec(s);
+    if (mNum) return `R${mNum[1]}`;
+    if (/associate\s+editor|action\s+editor|editor/i.test(s)) return "ED";
+    if (/advisor|chair|committee|supervisor/i.test(s)) return "ADV";
+    const initials = s
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join("");
+    return initials || "R1";
+  }
+
+  function parseReviewerDecisionText(rawText) {
+    const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
+    if (!text) return [];
+    const lines = text.split("\n");
+    let currentReviewer = "Reviewer #1";
+    const reviewerHeaderRe = /^(?:#{1,4}\s*)?(?:(reviewer\s*#?\s*\d+)|(associate\s+editor|action\s+editor|editor(?:\s+in\s+chief)?|handling\s+editor)|(advisor|committee(?:\s+member\s*#?\s*\d+)?))(?:\s*(?:comments|feedback|notes|report))?\s*:?\s*$/i;
+    const subHeaderRe = /^(?:#{1,4}\s*)?(?:major|minor|general|specific|detailed)\s+(?:comments|points|revisions|issues)\s*:?\s*$/i;
+    const itemStartRe = /^(?:(?:\[)?(R\d+[.-]\d+|ED[.-]\d+|C\d+)(?:\])?\s*[:.)-]\s*|(?:comment|point|item)\s*#?\s*(\d+)\s*[:.)-]\s*|(\d{1,2})\s*[.)]\s+|[-*•]\s+)(.+)$/i;
+
+    const rawBlocks = [];
+    let active = null;
+
+    const flush = () => {
+      if (active && active.lines.join(" ").trim()) {
+        rawBlocks.push({
+          reviewer: active.reviewer,
+          explicitCode: active.explicitCode || "",
+          text: active.lines.join("\n").trim(),
+        });
+      }
+      active = null;
+    };
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        if (active && active.unnumbered) flush();
+        continue;
+      }
+      const rh = reviewerHeaderRe.exec(trimmed);
+      if (rh) {
+        flush();
+        const label = (rh[1] || rh[2] || rh[3] || "Reviewer #1").replace(/\s+/g, " ").trim();
+        currentReviewer = label.charAt(0).toUpperCase() + label.slice(1);
+        continue;
+      }
+      if (subHeaderRe.test(trimmed)) {
+        flush();
+        continue;
+      }
+      const im = itemStartRe.exec(trimmed);
+      if (im) {
+        flush();
+        active = {
+          reviewer: currentReviewer,
+          explicitCode: im[1] ? im[1].toUpperCase().replace("-", ".") : "",
+          lines: [im[4].trim()],
+          unnumbered: false,
+        };
+        continue;
+      }
+      if (active) {
+        active.lines.push(trimmed);
+      } else {
+        active = {
+          reviewer: currentReviewer,
+          explicitCode: "",
+          lines: [trimmed],
+          unnumbered: true,
+        };
+      }
+    }
+    flush();
+
+    const perPrefixCount = new Map();
+    return rawBlocks.map((b, i) => {
+      const pref = reviewerCodePrefix(b.reviewer);
+      const nextN = (perPrefixCount.get(pref) || 0) + 1;
+      perPrefixCount.set(pref, nextN);
+      return normalizeRebuttalCard(
+        {
+          id: `rr-${pref.toLowerCase()}-${nextN}-${i + 1}`,
+          reviewer: b.reviewer,
+          code: b.explicitCode || `${pref}.${nextN}`,
+          status: "open",
+          critique: b.text,
+          response: "",
+        },
+        i
+      );
+    });
+  }
+
+  function critiqueCardsFromDocxComments(docxBytes) {
+    const entries = parseZipEntries(docxBytes);
+    const commentsEntry = entries.find((e) => e.name === "word/comments.xml");
+    const docEntry = entries.find((e) => e.name === "word/document.xml");
+    if (!docEntry) {
+      const hasQdpx = entries.some((e) => /(?:^|\/)project\.qde$/i.test(e.name) || /\.qdc$/i.test(e.name));
+      const hasShareKit = entries.some((e) => /(?:^|\/)00_START_HERE\.md$/i.test(e.name) || /Methodology_Pack\.md$/i.test(e.name));
+      if (hasQdpx) {
+        throw new Error("Archive is missing word/document.xml — this is a REFI-QDA project (.qdpx), not a Word (.docx) manuscript. Open .qdpx archives in Qualitative Studio → REFI-QDA (.qdpx).");
+      }
+      if (hasShareKit) {
+        throw new Error("Archive is missing word/document.xml — this is a Colleague Share Kit (.zip), not a Word (.docx) manuscript. Open Share Kit .zip files in Command Center → Share & Diff.");
+      }
+      throw new Error("Archive is missing word/document.xml — not a valid Word (.docx) document.");
+    }
+    if (!commentsEntry || !commentsEntry.text) return [];
+
+    const commentById = new Map();
+    const commentRe = /<w:comment\b([^>]*)>([\s\S]*?)<\/w:comment>/gi;
+    let cm;
+    while ((cm = commentRe.exec(commentsEntry.text))) {
+      const attrs = cm[1] || "";
+      const idM = /\bw:id="([^"]+)"/i.exec(attrs);
+      if (!idM) continue;
+      const authorM = /\bw:author="([^"]*)"/i.exec(attrs);
+      const tParts = [];
+      const tRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi;
+      let tm;
+      while ((tm = tRe.exec(cm[2]))) tParts.push(decodeXmlEntities(tm[1]));
+      const text = tParts.join("").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      commentById.set(idM[1], {
+        id: idM[1],
+        author: decodeXmlEntities(authorM ? authorM[1] : "Reviewer").trim() || "Reviewer",
+        text,
+        anchorText: "",
+        paragraphText: "",
+      });
+    }
+
+    if (docEntry && docEntry.text) {
+      const pRe = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/gi;
+      let pm;
+      const openIds = new Set();
+      while ((pm = pRe.exec(docEntry.text))) {
+        const pXml = pm[1];
+        let pText = "";
+        const tokRe = /<w:commentRangeStart\b[^>]*\bw:id="([^"]+)"[^>]*\/>|<w:commentRangeEnd\b[^>]*\bw:id="([^"]+)"[^>]*\/>|<w:commentReference\b[^>]*\bw:id="([^"]+)"[^>]*\/>|<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi;
+        let tk;
+        const touched = new Set();
+        while ((tk = tokRe.exec(pXml))) {
+          if (tk[1] !== undefined) {
+            openIds.add(tk[1]);
+            touched.add(tk[1]);
+          } else if (tk[2] !== undefined) {
+            openIds.delete(tk[2]);
+            touched.add(tk[2]);
+          } else if (tk[3] !== undefined) {
+            touched.add(tk[3]);
+          } else if (tk[4] !== undefined) {
+            const chunk = decodeXmlEntities(tk[4]);
+            pText += chunk;
+            for (const oid of openIds) {
+              const rec = commentById.get(oid);
+              if (rec) rec.anchorText += chunk;
+            }
+          }
+        }
+        const cleanPara = pText.replace(/\s+/g, " ").trim();
+        for (const tid of touched) {
+          const rec = commentById.get(tid);
+          if (rec && !rec.paragraphText) rec.paragraphText = cleanPara;
+        }
+      }
+    }
+
+    const perPrefixCount = new Map();
+    const out = [];
+    let idx = 0;
+    for (const rec of commentById.values()) {
+      const pref = reviewerCodePrefix(rec.author);
+      const nextN = (perPrefixCount.get(pref) || 0) + 1;
+      perPrefixCount.set(pref, nextN);
+      out.push(
+        normalizeRebuttalCard(
+          {
+            id: `rr-docx-${rec.id}-${idx + 1}`,
+            reviewer: rec.author,
+            code: `${pref}.${nextN}`,
+            status: "open",
+            critique: rec.text,
+            beforeExcerpt: rec.anchorText.trim() || rec.paragraphText.slice(0, 260),
+            sourceAnchor: (rec.anchorText || rec.paragraphText || "").trim().slice(0, 140),
+          },
+          idx
+        )
+      );
+      idx++;
+    }
+    return out;
+  }
+
+  function buildSampleRebuttalCards() {
+    return [
+      normalizeRebuttalCard(
+        {
+          id: "rr-sample-1",
+          reviewer: "Reviewer #1",
+          code: "R1.1",
+          status: "addressed",
+          critique: "The manuscript over-relies on a single research group in Section 2.2. Please broaden the empirical synthesis and include contrasting perspectives.",
+          response: "We thank Reviewer #1 for this constructive critique. We expanded Section 2.2 with two independent cohorts and explicitly juxtaposed contrasting architectural trade-offs [@okonkwo2024, p. 9; @nakamura2024, p. 21].",
+          sectionRef: "§2.2, pp. 8-9",
+          beforeExcerpt: "Prior tools prioritize automated formatting over citation lineage.",
+          afterExcerpt: "While some teams favor minimalist single-file exports [@delgado2021, p. 49], empirical synthesis audits confirm that provenance-preserving graphs reduce verification errors across multi-author teams [@nakamura2024, p. 21; @okonkwo2024, p. 9].",
+          provenanceStatus: "pass",
+        },
+        0
+      ),
+      normalizeRebuttalCard(
+        {
+          id: "rr-sample-2",
+          reviewer: "Reviewer #2",
+          code: "R2.1",
+          status: "verified",
+          critique: "How do you prevent unverified quotes or retracted references from silently entering submission drafts during Word export?",
+          response: "We added a dedicated methodological paragraph detailing our closed-loop Pre-Submission Provenance Gate and explicit override audit log [@haddad2025, p. 24]. Every verbatim quote is verified against source page spans before OOXML compilation.",
+          sectionRef: "§2.5, p. 14",
+          beforeExcerpt: "Manuscripts are exported directly to Word once drafting is complete.",
+          afterExcerpt: "Prior to OOXML compilation, every cited claim passes through a closed-loop provenance gate that verifies verbatim page spans and records any intentional override in a persistent audit ledger [@haddad2025, p. 24].",
+          provenanceStatus: "pass",
+        },
+        1
+      ),
+      normalizeRebuttalCard(
+        {
+          id: "rr-sample-3",
+          reviewer: "Reviewer #2",
+          code: "R2.2",
+          status: "drafted",
+          critique: "Clarify how qualitative participant identities remain protected when exchanging drafts or compiling external review packets.",
+          response: "We added a subsection documenting our local-only IRB Pseudonymization Shield, which intercepts real participant identifiers before any export or external packet compilation.",
+          sectionRef: "§3.1, p. 17",
+          beforeExcerpt: "",
+          afterExcerpt: "All exported drafts and synthesis packets pass through a local pseudonymization shield whose mapping table never leaves the researcher's encrypted local vault.",
+          provenanceStatus: "unaudited",
+        },
+        2
+      ),
+    ];
+  }
+
+  function summarizeRebuttalCards(cards) {
+    const list = (Array.isArray(cards) ? cards : []).map((c, i) => normalizeRebuttalCard(c, i));
+    const counts = { total: list.length, open: 0, drafted: 0, verified: 0, addressed: 0, provenancePass: 0 };
+    const citekeys = new Set();
+    const reviewers = new Map();
+    for (const c of list) {
+      counts[c.status] = (counts[c.status] || 0) + 1;
+      if (c.provenanceStatus === "pass") counts.provenancePass++;
+      for (const k of c.citekeys) citekeys.add(k);
+      if (!reviewers.has(c.reviewer)) reviewers.set(c.reviewer, []);
+      reviewers.get(c.reviewer).push(c);
+    }
+    return { cards: list, counts, citekeys: [...citekeys], reviewers };
+  }
+
+  function compileRebuttalMarkdown(cards, opts) {
+    const o = opts || {};
+    const title = cleanStr(o.manuscriptTitle || "Untitled Manuscript");
+    const journal = cleanStr(o.journalName || "");
+    const dateStr = cleanStr(o.dateStr || new Date().toISOString().slice(0, 10));
+    const style = String(o.style || "apa7").toLowerCase();
+    const itemMap = toItemMapByCitekey(o.items || []);
+    const summary = summarizeRebuttalCards(cards);
+
+    const out = [
+      `# Response to Reviewers — ${title}`,
+      "",
+      journal ? `**Journal / Venue:** ${journal}  ` : null,
+      `**Date:** ${dateStr}  `,
+      `**Summary:** ${summary.counts.total} critique(s) · ${summary.counts.addressed} addressed · ${summary.counts.verified} verified · ${summary.counts.drafted} drafted · ${summary.counts.open} open`,
+      "",
+      "We sincerely thank the editors and reviewers for their careful evaluation and constructive recommendations. Below is our point-by-point response detailing each revision and its exact manuscript location.",
+      "",
+      "| Code | Reviewer | Status | Section | Provenance |",
+      "|---|---|---|---|---|",
+      ...summary.cards.map(
+        (c) => `| ${c.code} | ${c.reviewer} | ${c.status.toUpperCase()} | ${c.sectionRef || "—"} | ${c.provenanceStatus.toUpperCase()} |`
+      ),
+      "",
+    ].filter((x) => x !== null);
+
+    const allCitedKeys = new Set();
+    for (const [revName, group] of summary.reviewers.entries()) {
+      out.push(`## ${revName}`, "");
+      for (const c of group) {
+        const respRes = replaceCitationsInText(c.response || "_(Response pending)_", itemMap, style, { emitTokens: false });
+        for (const k of respRes.citedKeys) allCitedKeys.add(k);
+        const afterRes = c.afterExcerpt ? replaceCitationsInText(c.afterExcerpt, itemMap, style, { emitTokens: false }) : null;
+        if (afterRes) for (const k of afterRes.citedKeys) allCitedKeys.add(k);
+
+        out.push(`### ${c.code} · ${c.status.toUpperCase()}${c.sectionRef ? ` · ${c.sectionRef}` : ""} · Provenance: ${c.provenanceStatus.toUpperCase()}`);
+        out.push("");
+        out.push(`> **Reviewer Comment:** ${c.critique || "(Empty)"}`);
+        out.push("");
+        out.push(`**Author Response:** ${respRes.text}`);
+        out.push("");
+        if (c.beforeExcerpt || c.afterExcerpt) {
+          if (c.beforeExcerpt) out.push(`- **Original Excerpt:** ${c.beforeExcerpt}`);
+          if (afterRes) out.push(`- **Revised Excerpt (${c.sectionRef || "Updated Manuscript"}):** ${afterRes.text}`);
+          out.push("");
+        }
+        if (c.citekeys.length) {
+          out.push(`*Supporting Evidence:* ${c.citekeys.map((k) => `@${k}`).join(", ")}`);
+          out.push("");
+        }
+      }
+    }
+
+    const citedItems = [...allCitedKeys].map((k) => itemMap.get(k)).filter(Boolean);
+    if (citedItems.length) {
+      const bib = formatBibliography(citedItems, style);
+      out.push("## References", "");
+      for (const entry of bib) out.push(`- ${entry.plain}`);
+      out.push("");
+    }
+
+    return {
+      markdown: out.join("\n"),
+      stats: Object.assign({}, summary.counts, { references: citedItems.length }),
+    };
+  }
+
+  function buildDocxTableCell(paragraphsXml, opts) {
+    const o = opts || {};
+    const fill = o.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${xmlEscape(o.fill)}"/>` : "";
+    const width = o.width ? `<w:tcW w:w="${o.width}" w:type="dxa"/>` : "";
+    const leftBorder = o.leftAccent
+      ? `<w:tcBorders><w:left w:val="single" w:sz="18" w:space="0" w:color="${xmlEscape(o.leftAccent)}"/></w:tcBorders>`
+      : "";
+    const mar = '<w:tcMar><w:top w:w="100" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:left w:w="140" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tcMar>';
+    return `<w:tc><w:tcPr>${width}${fill}${leftBorder}${mar}</w:tcPr>${paragraphsXml}</w:tc>`;
+  }
+
+  function compileRebuttalDocx(cards, opts) {
+    const o = opts || {};
+    const title = cleanStr(o.manuscriptTitle || "Untitled Manuscript");
+    const journal = cleanStr(o.journalName || "");
+    const dateStr = cleanStr(o.dateStr || new Date().toISOString().slice(0, 10));
+    const style = String(o.style || "apa7").toLowerCase();
+    const itemMap = toItemMapByCitekey(o.items || []);
+    const summary = summarizeRebuttalCards(cards);
+    const dummyCmt = new Set();
+
+    const bodyNodes = [];
+    bodyNodes.push(buildDocxParagraph([{ kind: "text", text: `Response to Reviewers — ${title}` }], "Heading1", dummyCmt));
+    const metaSegs = [];
+    if (journal) metaSegs.push({ kind: "text", text: `Venue: ${journal}   |   `, bold: true });
+    metaSegs.push({
+      kind: "text",
+      text: `Date: ${dateStr}   |   Critiques: ${summary.counts.total} (${summary.counts.addressed} addressed, ${summary.counts.verified} verified, ${summary.counts.drafted} drafted, ${summary.counts.open} open)`,
+    });
+    bodyNodes.push(buildDocxParagraph(metaSegs, "Normal", dummyCmt));
+    bodyNodes.push(
+      buildDocxParagraph(
+        [
+          {
+            kind: "text",
+            text: "We sincerely thank the editors and reviewers for their thoughtful evaluation and constructive feedback. Below we provide a point-by-point response detailing every manuscript revision, verbatim excerpt change, and verified literature grounding.",
+          },
+        ],
+        "Normal",
+        dummyCmt
+      )
+    );
+
+    // Executive Summary Table
+    const tblBorders =
+      '<w:tblBorders><w:top w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/><w:left w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/><w:right w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="E2E8F0"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="E2E8F0"/></w:tblBorders>';
+    const sumHeaderRow =
+      "<w:tr>" +
+      [
+        ["Code", 1200],
+        ["Reviewer", 2200],
+        ["Status", 1600],
+        ["Section Ref", 2400],
+        ["Provenance", 1960],
+      ]
+        .map(([lbl, w]) =>
+          buildDocxTableCell(buildDocxParagraph([{ kind: "text", text: lbl, bold: true }], "Normal", dummyCmt), {
+            fill: "F1F5F9",
+            width: w,
+          })
+        )
+        .join("") +
+      "</w:tr>";
+
+    const sumRows = summary.cards.map((c) => {
+      const cells = [
+        [c.code, 1200, null],
+        [c.reviewer, 2200, null],
+        [c.status.toUpperCase(), 1600, c.status === "addressed" || c.status === "verified" ? "ECFDF5" : "FFFBEB"],
+        [c.sectionRef || "—", 2400, null],
+        [c.provenanceStatus === "pass" ? "VERIFIED" : c.provenanceStatus.toUpperCase(), 1960, c.provenanceStatus === "pass" ? "ECFDF5" : null],
+      ];
+      return (
+        "<w:tr>" +
+        cells
+          .map(([txt, w, fill]) =>
+            buildDocxTableCell(buildDocxParagraph([{ kind: "text", text: txt }], "Normal", dummyCmt), { width: w, fill })
+          )
+          .join("") +
+        "</w:tr>"
+      );
+    });
+    bodyNodes.push(`<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/>${tblBorders}</w:tblPr>${sumHeaderRow}${sumRows.join("")}</w:tbl>`);
+    bodyNodes.push(buildDocxParagraph([{ kind: "text", text: "" }], "Normal", dummyCmt));
+
+    // Per-Reviewer Point-by-Point Cards
+    const allCitedKeys = new Set();
+    let cardTableCount = 0;
+    for (const [revName, group] of summary.reviewers.entries()) {
+      bodyNodes.push(buildDocxParagraph([{ kind: "text", text: revName }], "Heading2", dummyCmt));
+      for (const c of group) {
+        cardTableCount++;
+        const respRes = replaceCitationsInText(c.response || "(Response pending)", itemMap, style, { emitTokens: false });
+        for (const k of respRes.citedKeys) allCitedKeys.add(k);
+        const afterRes = c.afterExcerpt ? replaceCitationsInText(c.afterExcerpt, itemMap, style, { emitTokens: false }) : null;
+        if (afterRes) for (const k of afterRes.citedKeys) allCitedKeys.add(k);
+
+        const cardRows = [];
+        // Row 1: Header badge bar
+        const badgeText = `${c.code}  ·  Status: ${c.status.toUpperCase()}${c.sectionRef ? `  ·  Location: ${c.sectionRef}` : ""}  ·  Layer 4 Provenance: ${c.provenanceStatus === "pass" ? "VERIFIED" : c.provenanceStatus.toUpperCase()}`;
+        cardRows.push(
+          "<w:tr>" +
+            buildDocxTableCell(buildDocxParagraph([{ kind: "text", text: badgeText, bold: true }], "Normal", dummyCmt), {
+              fill: "F8FAFC",
+              width: 9360,
+              leftAccent: "C2410C",
+            }) +
+            "</w:tr>"
+        );
+        // Row 2: Reviewer Comment
+        cardRows.push(
+          "<w:tr>" +
+            buildDocxTableCell(
+              buildDocxParagraph(
+                [
+                  { kind: "text", text: "Reviewer Comment: ", bold: true },
+                  { kind: "text", text: c.critique || "(No critique text provided)", italic: true },
+                ],
+                "Normal",
+                dummyCmt
+              ),
+              { fill: "FFF7ED", width: 9360, leftAccent: "EA580C" }
+            ) +
+            "</w:tr>"
+        );
+        // Row 3: Author Response
+        const respParas = respRes.text
+          .split(/\n+/)
+          .filter((ln) => ln.trim())
+          .map((ln, idx) =>
+            buildDocxParagraph(
+              idx === 0
+                ? [{ kind: "text", text: "Author Response: ", bold: true }, ...parseInlineSegments(ln, [], {})]
+                : parseInlineSegments(ln, [], {}),
+              "Normal",
+              dummyCmt
+            )
+          );
+        cardRows.push(
+          "<w:tr>" +
+            buildDocxTableCell(respParas.join(""), { fill: "FFFFFF", width: 9360, leftAccent: "059669" }) +
+            "</w:tr>"
+        );
+        // Row 4 (optional): Before / After Verbatim Revision
+        if (c.beforeExcerpt || afterRes) {
+          const revParas = [];
+          if (c.beforeExcerpt) {
+            revParas.push(
+              buildDocxParagraph(
+                [
+                  { kind: "text", text: "Original Excerpt: ", bold: true },
+                  { kind: "text", text: c.beforeExcerpt, italic: true },
+                ],
+                "Normal",
+                dummyCmt
+              )
+            );
+          }
+          if (afterRes) {
+            revParas.push(
+              buildDocxParagraph(
+                [
+                  { kind: "text", text: `Revised Manuscript (${c.sectionRef || "Updated Text"}): `, bold: true },
+                  { kind: "text", text: afterRes.text },
+                ],
+                "Normal",
+                dummyCmt
+              )
+            );
+          }
+          cardRows.push(
+            "<w:tr>" +
+              buildDocxTableCell(revParas.join(""), { fill: "F0FDF4", width: 9360, leftAccent: "10B981" }) +
+              "</w:tr>"
+          );
+        }
+        // Row 5 (optional): Supporting Evidence Citekeys
+        if (c.citekeys.length) {
+          cardRows.push(
+            "<w:tr>" +
+              buildDocxTableCell(
+                buildDocxParagraph(
+                  [
+                    { kind: "text", text: "Grounded Evidence: ", bold: true },
+                    { kind: "text", text: c.citekeys.map((k) => `@${k}`).join(" · "), code: true },
+                  ],
+                  "Normal",
+                  dummyCmt
+                ),
+                { fill: "F8FAFC", width: 9360 }
+              ) +
+              "</w:tr>"
+          );
+        }
+
+        bodyNodes.push(`<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/>${tblBorders}</w:tblPr>${cardRows.join("")}</w:tbl>`);
+        bodyNodes.push(buildDocxParagraph([{ kind: "text", text: "" }], "Normal", dummyCmt));
+      }
+    }
+
+    // References Bibliography
+    const citedItems = [...allCitedKeys].map((k) => itemMap.get(k)).filter(Boolean);
+    if (citedItems.length) {
+      const bib = formatBibliography(citedItems, style);
+      bodyNodes.push(buildDocxParagraph([{ kind: "text", text: "References Cited in Response" }], "Heading2", dummyCmt));
+      for (const entry of bib) {
+        const segs = entry.runs.map((r) => ({ kind: "text", text: r.text, italic: r.italic }));
+        bodyNodes.push(buildDocxParagraph(segs, "Bibliography", dummyCmt));
+      }
+    }
+
+    const documentXml = [
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
+      "<w:body>",
+      bodyNodes.join(""),
+      '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>',
+      "</w:body></w:document>",
+    ].join("");
+
+    const contentTypesXml = [
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+      '<Default Extension="xml" ContentType="application/xml"/>',
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>',
+      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
+      "</Types>",
+    ].join("");
+
+    const rootRelsXml = [
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>',
+      "</Relationships>",
+    ].join("");
+
+    const docRelsXml = [
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+      "</Relationships>",
+    ].join("");
+
+    const files = [
+      { name: "[Content_Types].xml", data: contentTypesXml },
+      { name: "_rels/.rels", data: rootRelsXml },
+      { name: "word/_rels/document.xml.rels", data: docRelsXml },
+      { name: "word/styles.xml", data: buildDocxStylesXml() },
+      { name: "word/document.xml", data: documentXml },
+    ];
+    const bytes = buildZip(files);
+    return {
+      bytes,
+      files: files.map((f) => f.name),
+      stats: Object.assign({}, summary.counts, {
+        tables: cardTableCount + 1,
+        references: citedItems.length,
+        byteLength: bytes.length,
+      }),
+    };
+  }
+
+  // ── Cross-Layer Evidence Auto-Weaver & Epistemic Readiness Bento SVG ───────
+  function autoWeaveEvidenceIntoOutline(outline, items, opts) {
+    const next = cloneOutline(outline);
+    const list = Array.isArray(items) ? items.filter(Boolean) : [];
+    const o = opts && typeof opts === "object" ? opts : {};
+    if (!next.sections.length || !list.length) {
+      return { outline: next, assignedCount: 0, sectionAdvisories: [] };
+    }
+
+    const alreadyAssigned = new Set();
+    if (!o.reassignAll) {
+      for (const sec of next.sections) {
+        for (const id of sec.itemIds || []) alreadyAssigned.add(id);
+      }
+    } else {
+      for (const sec of next.sections) sec.itemIds = [];
+    }
+
+    // Build keyword profiles per outline section
+    const secProfiles = next.sections.map((sec, idx) => {
+      const kws = `${sec.heading || ""} ${sec.description || ""} ${sec.objectiveId || ""}`
+        .toLowerCase()
+        .match(/[a-z][a-z0-9-]{3,}/g) || [];
+      return {
+        idx,
+        sec,
+        slotNum: sec.slotNum != null ? Number(sec.slotNum) : null,
+        objectiveId: String(sec.objectiveId || "").trim().toLowerCase(),
+        keywords: [...new Set(kws)],
+      };
+    });
+
+    let assignedCount = 0;
+    for (const rawIt of list) {
+      const it = normalizeEvidenceItem(rawIt);
+      if (!it.id || alreadyAssigned.has(it.id)) continue;
+
+      let bestIdx = 0;
+      let bestScore = -1;
+      const hay = `${it.text || ""} ${it.counterText || ""} ${it.comment || ""} ${it.workTitle || ""} ${it.pivot || ""}`.toLowerCase();
+      const itObj = String(it.objectiveId || "").trim().toLowerCase();
+
+      for (const sp of secProfiles) {
+        let score = 0;
+        if (itObj && sp.objectiveId && itObj === sp.objectiveId) score += 6.0;
+        if (it.slot && sp.slotNum && Number(it.slot) === sp.slotNum) score += 4.5;
+        if (it.kind === "dialectical-pair" && (sp.slotNum === 2 || /tension|dialectic|competing|debate|contrast/i.test(sp.sec.heading))) score += 5.0;
+        if (it.kind === "constellation-bridge" && (sp.slotNum === 7 || /gap|bridge|future|synthesis/i.test(sp.sec.heading))) score += 5.5;
+        if (it.stance === "methodological" && (sp.slotNum === 6 || /method|design|limit/i.test(sp.sec.heading))) score += 4.0;
+        if (it.stance === "contrasting" && (sp.slotNum === 2 || /tension|dialectic|competing/i.test(sp.sec.heading))) score += 3.5;
+        if ((it.slot === 1 || it.slot === 5 || it.slot === 8) && (sp.slotNum === 5 || /theor|foundation|framework|scope/i.test(sp.sec.heading))) score += 2.8;
+        if ((it.slot === 4 || it.slot === 9) && (sp.slotNum === 4 || /empirical|finding|result|outcome/i.test(sp.sec.heading))) score += 2.8;
+        if (it.slot === 3 && (sp.slotNum === 6 || sp.slotNum === 2)) score += 2.4;
+
+        for (const kw of sp.keywords) {
+          if (hay.includes(kw)) score += 0.9;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = sp.idx;
+        }
+      }
+
+      const targetSec = next.sections[bestIdx];
+      if (!targetSec.itemIds.includes(it.id)) {
+        targetSec.itemIds.push(it.id);
+        alreadyAssigned.add(it.id);
+        assignedCount++;
+      }
+    }
+
+    const byId = new Map(list.map((x) => {
+      const n = normalizeEvidenceItem(x);
+      return [n.id, n];
+    }));
+    const sectionAdvisories = next.sections.map((sec) => {
+      const secItems = (sec.itemIds || []).map((id) => byId.get(id)).filter(Boolean);
+      const hasContrast = secItems.some((x) => x.stance === "contrasting" || x.kind === "dialectical-pair" || x.slot === 2 || x.slot === 3);
+      const uniqueAuthors = new Set(secItems.map((x) => getAuthorDisplayFamily((x.authors || [])[0]))).size;
+      const notes = [];
+      if (secItems.length === 0) notes.push("No evidence woven into this section yet.");
+      else {
+        if (secItems.length >= 2 && uniqueAuthors < 2) notes.push("Single-author concentration — add an independent lab or study.");
+        if (!hasContrast && /tension|dialectic|discussion|empirical/i.test(sec.heading || "")) {
+          notes.push("Echo-chamber watch — consider adding a Slot 2/3 contrasting or boundary passage.");
+        }
+      }
+      return {
+        sectionId: sec.id,
+        code: sec.code,
+        heading: sec.heading,
+        itemCount: secItems.length,
+        uniqueAuthors,
+        hasContrast,
+        advisories: notes,
+      };
+    });
+
+    return { outline: next, assignedCount, sectionAdvisories };
+  }
+
+  function renderEpistemicReadinessGaugeSVG(meters, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const isLight = o.theme === "light";
+    const m = meters && typeof meters === "object" ? meters : computeEpistemicMeters([], {});
+    const bg = isLight ? "#f8fafc" : "#0b101b";
+    const card = isLight ? "#ffffff" : "#111827";
+    const border = isLight ? "#cbd5e1" : "#24324a";
+    const fg = isLight ? "#0f172a" : "#f8fafc";
+    const muted = isLight ? "#475569" : "#94a3b8";
+    const score = clamp(Number(m.readinessScore) || 0, 0, 100);
+    const gaugeCol = score >= 80 ? (isLight ? "#047857" : "#34d399") : score >= 55 ? (isLight ? "#b45309" : "#fbbf24") : (isLight ? "#b91c1c" : "#f87171");
+    const slots = DEFAULT_TAXONOMY_SLOTS;
+    const slotCounts = (m.coverage && m.coverage.slotCounts) || {};
+
+    const W = 620;
+    const H = 84;
+    const neff = m.diversity && m.diversity.shannonNeff != null ? roundTo(m.diversity.shannonNeff, 1) : 0;
+    const contrastPct = m.stance && m.stance.shares ? Math.round((Number(m.stance.shares.contrasting) || 0) * 100) : 0;
+    const covPct = m.coverage && m.coverage.coveragePct != null ? m.coverage.coveragePct : 0;
+
+    const parts = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Evidence Loom Epistemic Readiness Gauge">`,
+      `<rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="10" fill="${bg}" stroke="${border}"/>`,
+      `<rect x="10" y="10" width="112" height="64" rx="8" fill="${card}" stroke="${gaugeCol}" stroke-width="1.4"/>`,
+      `<text x="66" y="27" text-anchor="middle" fill="${muted}" font-family="ui-monospace, monospace" font-size="8.5" font-weight="700">READINESS</text>`,
+      `<text x="66" y="52" text-anchor="middle" fill="${gaugeCol}" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="800">${score}</text>`,
+      `<text x="66" y="66" text-anchor="middle" fill="${muted}" font-family="ui-monospace, monospace" font-size="8.5">/ 100 SCORE</text>`,
+      `<text x="136" y="25" fill="${fg}" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">Epistemic Balance &amp; 9-Slot Chromatic Coverage</text>`,
+      `<text x="136" y="41" fill="${muted}" font-family="ui-monospace, monospace" font-size="9.5">Diversity N_eff: ${neff} · Contrasting Stance: ${contrastPct}% · 9-Slot Span: ${covPct}% (${Number(m.totalItems) || 0} cards)</text>`,
+    ];
+
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      const cnt = Number(slotCounts[s.num] || 0);
+      const x = 136 + i * 52;
+      const hex = isLight && s.num === 9 ? "#64748b" : s.hex;
+      parts.push(
+        `<rect x="${x}" y="50" width="46" height="22" rx="5" fill="${cnt > 0 ? hex : card}" fill-opacity="${cnt > 0 ? "0.22" : "0.6"}" stroke="${cnt > 0 ? hex : border}" stroke-width="1"/>`,
+        `<circle cx="${x + 11}" cy="61" r="3.4" fill="${hex}"/>`,
+        `<text x="${x + 28}" y="64.5" text-anchor="middle" fill="${fg}" font-family="ui-monospace, monospace" font-size="9.2" font-weight="700">${cnt}</text>`
+      );
+    }
+    parts.push(`</svg>`);
+    return parts.join("");
+  }
+
   return {
     DEFAULT_TAXONOMY_SLOTS,
     DEFAULT_OUTLINE_SECTIONS,
     AUDIT_SEVERITY,
     VALID_STANCES,
     VALID_KINDS,
+    REBUTTAL_STATUSES,
     parseAuthorName,
     parseAuthorList,
     parseYear,
@@ -3059,7 +4963,10 @@
     utf8Encode,
     utf8Decode,
     buildZip,
+    inflateRawBytes,
     parseZipEntries,
+    stripYamlFrontmatter,
+    importDocxCommentsToMarkdown,
     xmlEscape,
     buildZoteroFieldInstr,
     compileDocx,
@@ -3069,10 +4976,20 @@
     compileLatex,
     compileQuarto,
     compileTypst,
+    compileCleanMarkdown,
     evaluateProvenanceGate,
     createOverrideRecord,
     buildDemoWorkspace,
     renderLoomLogoBentoSVG,
     renderLoomTabBannerSVG,
+    normalizeRebuttalCard,
+    parseReviewerDecisionText,
+    critiqueCardsFromDocxComments,
+    buildSampleRebuttalCards,
+    summarizeRebuttalCards,
+    compileRebuttalMarkdown,
+    compileRebuttalDocx,
+    autoWeaveEvidenceIntoOutline,
+    renderEpistemicReadinessGaugeSVG,
   };
 });

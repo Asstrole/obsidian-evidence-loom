@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 310" width="860" height="310" role="img" aria-label="Evidence Loom Peer-Review R&amp;R Rebuttal Studio and OOXML Response Compiler">
+  <defs>
+    <linearGradient id="el-rr-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#05070a"/>
+      <stop offset="100%" stop-color="#0d1322"/>
+    </linearGradient>
+    <linearGradient id="el-rr-acc" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </linearGradient>
+  </defs>
+  <rect width="860" height="310" rx="14" fill="url(#el-rr-bg)" stroke="#24324a" stroke-width="1.2"/>
+  <rect x="20" y="18" width="820" height="44" rx="10" fill="#0f172a" stroke="#24324a"/>
+  <rect x="30" y="26" width="96" height="28" rx="6" fill="url(#el-rr-acc)"/>
+  <text x="78" y="44" text-anchor="middle" fill="#ffffff" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">R&amp;R STUDIO</text>
+  <text x="142" y="38" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700">Evidence Loom v1.4.0 — Peer-Review Revise &amp; Resubmit Studio</text>
+  <text x="142" y="53" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">Decision Letters &amp; .docx Comments -&gt; Grounded Critique Cards -&gt; IRB-Scrubbed Response .docx</text>
+  <rect x="708" y="28" width="120" height="24" rx="12" fill="#1e1b4b" stroke="#6366f1"/>
+  <text x="768" y="44" text-anchor="middle" fill="#c4b5FD" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700">APORIA ATELIER</text>
+
+  <!-- Stage 1: Intake -->
+  <rect x="20" y="78" width="236" height="212" rx="10" fill="#111827" stroke="#f59e0b" stroke-opacity="0.65"/>
+  <text x="34" y="100" fill="#fbbf24" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">1 · REVIEWER INTAKE</text>
+  <text x="34" y="120" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">Parse Letter or .docx</text>
+  <rect x="34" y="132" width="208" height="66" rx="7" fill="#0b101b" stroke="#334155"/>
+  <text x="44" y="150" fill="#fb923c" font-family="ui-monospace, monospace" font-size="10" font-weight="700">Reviewer #1 · R1.1</text>
+  <text x="44" y="166" fill="#cbd5e1" font-family="Inter, system-ui, sans-serif" font-size="10.5">Expand empirical contrast in</text>
+  <text x="44" y="182" fill="#cbd5e1" font-family="Inter, system-ui, sans-serif" font-size="10.5">Section 2.2 with recent cohorts.</text>
+  <rect x="34" y="208" width="208" height="66" rx="7" fill="#0b101b" stroke="#334155"/>
+  <text x="44" y="226" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="10" font-weight="700">Word word/comments.xml</text>
+  <text x="44" y="242" fill="#cbd5e1" font-family="Inter, system-ui, sans-serif" font-size="10.5">RFC-1951 DEFLATE parser lifts</text>
+  <text x="44" y="258" fill="#cbd5e1" font-family="Inter, system-ui, sans-serif" font-size="10.5">advisor comments + anchor span.</text>
+
+  <!-- Arrow 1->2 -->
+  <path d="M 260 184 H 286" stroke="#fb923c" stroke-width="2" stroke-linecap="round"/>
+  <path d="M 281 178 L 288 184 L 281 190" fill="none" stroke="#fb923c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Stage 2: Grounded Critique Cards -->
+  <rect x="292" y="78" width="290" height="212" rx="10" fill="#111827" stroke="#38bdf8" stroke-opacity="0.65"/>
+  <text x="306" y="100" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">2 · CRITIQUE CARDS &amp; GROUNDING</text>
+  <text x="306" y="120" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">Before/After + Vault Evidence</text>
+  <rect x="306" y="132" width="262" height="24" rx="6" fill="#0b101b" stroke="#24324a"/>
+  <text x="314" y="148" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="10" font-weight="700">R2.1</text>
+  <rect x="352" y="136" width="66" height="16" rx="8" fill="#064e3b"/>
+  <text x="385" y="147.5" text-anchor="middle" fill="#6ee7b7" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700">VERIFIED</text>
+  <rect x="424" y="136" width="64" height="16" rx="8" fill="#1e3a5f"/>
+  <text x="456" y="147.5" text-anchor="middle" fill="#7dd3fc" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700">§2.5 p.14</text>
+  <rect x="494" y="136" width="68" height="16" rx="8" fill="#064e3b"/>
+  <text x="528" y="147.5" text-anchor="middle" fill="#34d399" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700">L4: PASS</text>
+
+  <rect x="306" y="164" width="126" height="58" rx="6" fill="#1a120b" stroke="#9a3412"/>
+  <text x="314" y="180" fill="#fb923c" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">BEFORE EXCERPT</text>
+  <text x="314" y="196" fill="#cbd5e1" font-family="Inter, system-ui, sans-serif" font-size="10">Manuscripts export</text>
+  <text x="314" y="210" fill="#cbd5e1" font-family="Inter, system-ui, sans-serif" font-size="10">directly to Word...</text>
+
+  <rect x="442" y="164" width="126" height="58" rx="6" fill="#06281e" stroke="#059669"/>
+  <text x="450" y="180" fill="#34d399" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">AFTER REVISION</text>
+  <text x="450" y="196" fill="#e2e8f0" font-family="Inter, system-ui, sans-serif" font-size="10">Every cited claim</text>
+  <text x="450" y="210" fill="#e2e8f0" font-family="Inter, system-ui, sans-serif" font-size="10">passes Layer 4 gate.</text>
+
+  <rect x="306" y="232" width="262" height="42" rx="6" fill="#0b101b" stroke="#24324a"/>
+  <text x="316" y="249" fill="#94a3b8" font-family="Inter, system-ui, sans-serif" font-size="10">1-Click Vault Evidence Pull + IRB Shield Auto-Scrub</text>
+  <text x="316" y="265" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="10">@okonkwo2024 · @nakamura2024 · @haddad2025</text>
+
+  <!-- Arrow 2->3 -->
+  <path d="M 586 184 H 612" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+  <path d="M 607 178 L 614 184 L 607 190" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Stage 3: Pure-JS OOXML .docx -->
+  <rect x="618" y="78" width="222" height="212" rx="10" fill="#111827" stroke="#10b981" stroke-opacity="0.7"/>
+  <text x="632" y="100" fill="#34d399" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">3 · PURE-JS .DOCX EXPORT</text>
+  <text x="632" y="120" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">Response to Reviewers</text>
+  <rect x="632" y="132" width="194" height="142" rx="7" fill="#0b101b" stroke="#1e293b"/>
+  <rect x="642" y="142" width="174" height="22" rx="4" fill="#1e293b"/>
+  <text x="650" y="157" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700">Executive Summary Table</text>
+  <rect x="642" y="170" width="174" height="24" rx="4" fill="#1a120b" stroke="#c2410c"/>
+  <text x="650" y="185" fill="#fdba74" font-family="Inter, system-ui, sans-serif" font-size="10">Reviewer Comment Block</text>
+  <rect x="642" y="200" width="174" height="24" rx="4" fill="#06281e" stroke="#059669"/>
+  <text x="650" y="215" fill="#6ee7b7" font-family="Inter, system-ui, sans-serif" font-size="10">Author Response + Diff Box</text>
+  <rect x="642" y="230" width="174" height="32" rx="4" fill="#0f172a" stroke="#334155"/>
+  <text x="650" y="244" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="9.5">APA / Chicago / MLA / IEEE</text>
+  <text x="650" y="257" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="9.5">Zero Pandoc · Valid OOXML</text>
+</svg>
