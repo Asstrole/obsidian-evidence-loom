@@ -610,7 +610,7 @@ class AdvisorCommentImportModal extends Modal {
     mountGuideQuestionIcon(helpBtn, 13);
     setObsTip(helpBtn, "Show or hide 3-step Advisor .docx Margin Comment Importer Guide");
     const aaMark = head.querySelector(".el-aa-mark");
-    if (aaMark) head.insertBefore(helpBtn, aaMark);
+    if (aaMark && aaMark.parentNode) aaMark.parentNode.insertBefore(helpBtn, aaMark);
 
     const helpHost = box.createDiv({ cls: "el-modal-help-grid is-hidden" });
     for (const [k, t, b] of [
