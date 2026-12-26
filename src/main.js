@@ -1300,6 +1300,7 @@ class EvidenceLoomView extends ItemView {
         this.render();
       });
     }
+    const elOutFolder = normalizePath((this.plugin.settings && this.plugin.settings.outputFolder) || "_Manuscripts");
     const header = root.createDiv({ cls: "el-header" });
     const uhead = renderUnifiedHeader(header, this.app, {
       variant: "workspace",
@@ -1312,6 +1313,7 @@ class EvidenceLoomView extends ItemView {
       selfTarget: "evidence-loom",
       bentoSvg: core.renderLoomLogoBentoSVG(uiTheme),
       title: "Evidence Loom",
+      pathChip: { path: elOutFolder, label: elOutFolder + "/", icon: "folder" },
       navView: this,
     });
     const titleRight = uhead.rightEl;
