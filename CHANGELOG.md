@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.1] - 2026-12-28
+
+- Button-complete 6-tab Evidence Loom Visual Studio Guide upgrade, `[?]` header buttons on Advisor/Rebuttal `.docx` import modals + exact active-tab routing, zero-`:has()` CSS deduplication, and unified 2-tier Aporia Orb menu.
+
 ## [1.4.0] - 2026-12-25
 
 - **IRB Punctuation-Variant Shield & Shared Guide/Header Sync (`2026-12-26`):** Synced punctuation-variant (`_`, `.`, `-`, apostrophe) IRB pseudonym boundary matching in `irb-shield-core.js` along with `pipeline-guide-core.js`, `pipeline-guide-ui.js`, and unified header CSS.
