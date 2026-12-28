@@ -261,7 +261,7 @@ function getEffectiveUiTheme(plugin, el) {
 
 // ── Modals ───────────────────────────────────────────────────────────────────
 
-function renderElModalHeader(modal, plugin, titleText, emblemLabel) {
+function renderElModalHeader(modal, plugin, titleText, emblemLabel, opts = {}) {
   const box = modal.contentEl;
   if (modal.titleEl && modal.titleEl.parentElement) {
     modal.titleEl.empty();
@@ -281,6 +281,23 @@ function renderElModalHeader(modal, plugin, titleText, emblemLabel) {
       compact: true,
       sourcePluginId: "evidence-loom",
       sourcePluginName: titleText,
+    });
+  }
+  if (!opts.hideHelp && typeof openStudioGuideModal === "function") {
+    const helpBtn = right.createEl("button", {
+      type: "button",
+      cls: "aa-guide-icon-btn is-compact",
+      attr: { "aria-label": `Open Evidence Loom Guide (${emblemLabel || titleText})` },
+    });
+    mountGuideQuestionIcon(helpBtn, 13);
+    setObsTip(helpBtn, `Open Evidence Loom Visual Guide (${emblemLabel || titleText})`);
+    helpBtn.addEventListener("click", () => {
+      const targetTab = opts.helpTab || "outline";
+      if (plugin && typeof plugin.openModalInWindow === "function") {
+        plugin.openModalInWindow(new EvidenceLoomQuickGuideModal(modal.app, plugin, targetTab), helpBtn);
+      } else {
+        openStudioGuideModal(modal.app, "evidence-loom", { initialTab: targetTab, sourceEl: helpBtn });
+      }
     });
   }
   appendElAporiaAtelierMark(right, emblemLabel || titleText, theme, false);
@@ -353,7 +370,7 @@ class EvidenceLoomQuickGuideModal extends Modal {
     const box = this.contentEl;
     box.empty();
     box.addClass("el-modal");
-    renderElModalHeader(this, this.plugin, "Evidence Loom — 60-Second Manuscript Guide", "Evidence Loom Guide");
+    renderElModalHeader(this, this.plugin, "Evidence Loom — 60-Second Manuscript Guide", "Evidence Loom Guide", { hideHelp: true });
     const hostDoc = (this.containerEl && this.containerEl.ownerDocument) || box.ownerDocument;
     const isLight = Boolean(hostDoc && hostDoc.body && hostDoc.body.classList && hostDoc.body.classList.contains("theme-light"));
 
@@ -601,32 +618,7 @@ class AdvisorCommentImportModal extends Modal {
     const box = this.contentEl;
     box.empty();
     box.addClass("el-modal");
-    const head = renderElModalHeader(this, this.plugin, "Import Advisor Word (.docx) Margin Comments", "Word Comment Importer");
-    const helpBtn = head.createEl("button", {
-      type: "button",
-      cls: "aa-guide-icon-btn is-compact",
-      attr: { "aria-label": "Toggle Advisor Word Comment Importer Guide" },
-    });
-    mountGuideQuestionIcon(helpBtn, 13);
-    setObsTip(helpBtn, "Show or hide 3-step Advisor .docx Margin Comment Importer Guide");
-    const aaMark = head.querySelector(".el-aa-mark");
-    if (aaMark && aaMark.parentNode) aaMark.parentNode.insertBefore(helpBtn, aaMark);
-
-    const helpHost = box.createDiv({ cls: "el-modal-help-grid is-hidden" });
-    for (const [k, t, b] of [
-      ["1 · LOAD .DOCX", "Reads word/comments.xml Offline", "Drop or pick the Word (.docx) draft returned by your advisor or committee. Runs 100% locally in pure JS (STORE + DEFLATE)."],
-      ["2 · PREVIEW ANCHORS", "Verify Exact Comment Locations", "Inspect every extracted margin comment, author, timestamp, and surrounding sentence before anything touches your vault note."],
-      ["3 · INJECT SAFELY", "Markdown %% Comments + R&R", "Injects approved critiques cleanly as Obsidian %% [Author]: ... %% annotations and optionally adds them to your R&R Rebuttal Matrix."],
-    ]) {
-      const c = helpHost.createDiv({ cls: "el-modal-help-card" });
-      c.createDiv({ cls: "el-modal-help-kicker", text: k });
-      c.createEl("strong", { text: t });
-      c.createDiv({ cls: "el-muted", text: b });
-    }
-    helpBtn.addEventListener("click", () => {
-      const hidden = helpHost.classList.toggle("is-hidden");
-      helpBtn.classList.toggle("is-active", !hidden);
-    });
+    renderElModalHeader(this, this.plugin, "Import Advisor Word (.docx) Margin Comments", "Word Comment Importer", { helpTab: "rebuttal" });
 
     box.createEl("p", {
       cls: "el-modal-lead",
@@ -779,7 +771,7 @@ class RebuttalPasteModal extends Modal {
     const box = this.contentEl;
     box.empty();
     box.addClass("el-modal");
-    renderElModalHeader(this, this.plugin, "Parse Peer-Review Decision Letter", "R&R Rebuttal Intake");
+    renderElModalHeader(this, this.plugin, "Parse Peer-Review Decision Letter", "R&R Rebuttal Intake", { helpTab: "rebuttal" });
     box.createEl("p", {
       cls: "el-modal-lead",
       text: "Paste an editor or reviewer decision letter (Reviewer #1 / Reviewer #2 headings, numbered points, or bulleted critiques). Evidence Loom splits each critique into an editable R&R card.",
@@ -833,7 +825,7 @@ class RebuttalDocxImportModal extends Modal {
     const box = this.contentEl;
     box.empty();
     box.addClass("el-modal");
-    renderElModalHeader(this, this.plugin, "Import .docx Reviewer Comments to R&R Deck", "R&R .docx Intake");
+    renderElModalHeader(this, this.plugin, "Import .docx Reviewer Comments to R&R Deck", "R&R .docx Intake", { helpTab: "rebuttal" });
 
     const docxFiles = this.app.vault
       .getFiles()
@@ -1014,7 +1006,7 @@ class ProvenanceOverrideModal extends Modal {
     const box = this.contentEl;
     box.empty();
     box.addClass("el-modal");
-    renderElModalHeader(this, this.plugin, "Pre-Submission Provenance Gate Blocked Export", "Provenance Gate");
+    renderElModalHeader(this, this.plugin, "Pre-Submission Provenance Gate Blocked Export", "Provenance Gate", { helpTab: "gate" });
 
     box.createEl("p", {
       cls: "el-modal-lead",
@@ -1089,7 +1081,7 @@ class AddSectionModal extends Modal {
     const box = this.contentEl;
     box.empty();
     box.addClass("el-modal");
-    renderElModalHeader(this, this.plugin, "Add Outline Section", "Add Section");
+    renderElModalHeader(this, this.plugin, "Add Outline Section", "Add Section", { helpTab: "outline" });
     new Setting(box).setName("Section code").setDesc("Example: §2.6").addText((t) => t.setPlaceholder("§2.6").onChange((v) => (this.code = v.trim())));
     new Setting(box).setName("Heading").setDesc("Short section label").addText((t) => t.setPlaceholder("Synthesis Implications").onChange((v) => (this.heading = v.trim())));
     new Setting(box).setName("Objective ID").setDesc("Optional objective link (e.g., OBJ-6)").addText((t) => t.setPlaceholder("OBJ-6").onChange((v) => (this.objectiveId = v.trim())));
@@ -1336,7 +1328,10 @@ class EvidenceLoomView extends ItemView {
     mountGuideQuestionIcon(guideBtn, 14);
     setObsTip(guideBtn, "Open 60-Second Evidence Loom Manuscript & Provenance Gate Guide");
     guideBtn.addEventListener("click", () => {
-      this.plugin.openModalInWindow(new EvidenceLoomQuickGuideModal(this.app, this.plugin), guideBtn);
+      this.plugin.openModalInWindow(
+        new EvidenceLoomQuickGuideModal(this.app, this.plugin, this.plugin.settings.activeTab || "outline"),
+        guideBtn
+      );
     });
     appendElAporiaAtelierMark(titleRight, "Evidence Loom", uiTheme, false);
     const moreBtn = titleRight.createEl("button", { type: "button", cls: "el-header-more-btn aa-ws-nav-btn" });
@@ -1349,8 +1344,12 @@ class EvidenceLoomView extends ItemView {
           anchorEl: moreBtn,
           sourcePluginId: "evidence-loom",
           sourcePluginName: "Evidence Loom",
-          activeTab: this.activeTab || "compiler",
-          onOpenGuide: () => this.plugin.openModalInWindow(new EvidenceLoomQuickGuideModal(this.app, this.plugin), moreBtn),
+          activeTab: this.plugin.settings.activeTab || "outline",
+          onOpenGuide: () =>
+            this.plugin.openModalInWindow(
+              new EvidenceLoomQuickGuideModal(this.app, this.plugin, this.plugin.settings.activeTab || "outline"),
+              moreBtn
+            ),
           items: [
             { title: "Harvest Vault Evidence", icon: "folder-sync", onClick: () => this.plugin.harvestVaultEvidence() },
             { title: "Run Pre-Submission Provenance Gate", icon: "shield-check", onClick: () => this.plugin.runProvenanceGate({ switchToGateTab: true }) },
@@ -1914,6 +1913,18 @@ class EvidenceLoomView extends ItemView {
     }
     if (typeof appendSuiteDoctorButton === "function") {
       appendSuiteDoctorButton(dlgRight, this.app, { compact: true, sourcePluginId: "evidence-loom", sourcePluginName: "Add Outline Section" });
+    }
+    if (typeof openStudioGuideModal === "function") {
+      const dlgHelpBtn = dlgRight.createEl("button", {
+        type: "button",
+        cls: "aa-guide-icon-btn is-compact",
+        attr: { "aria-label": "Open Evidence Loom Outline Section Guide" },
+      });
+      mountGuideQuestionIcon(dlgHelpBtn, 13);
+      setObsTip(dlgHelpBtn, "Open Evidence Loom Visual Guide (Outline Loom)");
+      dlgHelpBtn.addEventListener("click", () => {
+        this.plugin.openModalInWindow(new EvidenceLoomQuickGuideModal(this.app, this.plugin, "outline"), dlgHelpBtn);
+      });
     }
     appendElAporiaAtelierMark(dlgRight, "Add Section", uiTheme, false);
 
