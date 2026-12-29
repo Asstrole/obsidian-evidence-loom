@@ -2325,7 +2325,7 @@ class EvidenceLoomView extends ItemView {
     const headActs = head.createDiv({ cls: "el-cc-btn-row" });
     if (item) {
       if (item.sourcePath) {
-        const openNoteBtn = headActs.createEl("button", { cls: "el-btn el-btn-xs", text: "Open Note" });
+        const openNoteBtn = headActs.createEl("button", { type: "button", cls: "el-btn el-btn-xs", text: "Open Note" });
         setObsTip(openNoteBtn, "Open source Literature Note in a tab");
         openNoteBtn.addEventListener("click", async () => {
           const srcFile = this.plugin.app.vault.getAbstractFileByPath(item.sourcePath);
@@ -2333,6 +2333,16 @@ class EvidenceLoomView extends ItemView {
             await this.plugin.app.workspace.getLeaf("tab").openFile(srcFile);
           }
         });
+        if (!(obsidian.Platform && obsidian.Platform.isMobile)) {
+          const openNoteWinBtn = headActs.createEl("button", { type: "button", cls: "el-btn el-btn-xs", text: "⧉" });
+          setObsTip(openNoteWinBtn, "Open source Literature Note in a floating pop-out window (keeps Evidence Loom in view)");
+          openNoteWinBtn.addEventListener("click", async () => {
+            const srcFile = this.plugin.app.vault.getAbstractFileByPath(item.sourcePath);
+            if (srcFile && typeof this.plugin.app.workspace.getLeaf === "function") {
+              await this.plugin.app.workspace.getLeaf("window").openFile(srcFile);
+            }
+          });
+        }
       }
       const deskApi = this.plugin.getZoteroDeskApi();
       const deskMatch = deskApi
