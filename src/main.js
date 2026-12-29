@@ -4238,11 +4238,11 @@ class EvidenceLoomPlugin extends Plugin {
         id: "evidence-loom",
         name: "Evidence Loom",
         layer: 3.5,
-        version: (this.manifest && this.manifest.version) || "1.4.3",
+        version: (this.manifest && this.manifest.version) || "1.4.4",
         getHealth: () => ({
           id: "evidence-loom",
           active: true,
-          version: (this.manifest && this.manifest.version) || "1.4.3",
+          version: (this.manifest && this.manifest.version) || "1.4.4",
           items: this.state.items.length,
           sections: this.state.outline.sections.length,
           assigned: this.getAssignedItems().length,

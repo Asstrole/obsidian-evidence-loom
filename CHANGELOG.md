@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.4] - 2026-12-29
+
+- Added joined `[Open Note] [⧉]` Tab + New-Window Dual-Open inspector navigation, synced 18-repository Pipeline Guide & Suite Doctor catalog with `zotero-evidence-loom` (`v1.0.0`) parity metadata, `.mod-top` frameless sidebar clearance, and calibrated Aporia Violet scrollbars across Evidence Cart and Outline panes.
+
 ## [1.4.3] - 2026-12-29
 
 - Host-window focus activation when launching Evidence Loom (`L3.5`) from Zotero Desktop's main menu or `[Orb] Atelier` column.

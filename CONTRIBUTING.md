@@ -23,7 +23,7 @@ npm run check
 - Keep `src/core/loom-core.js` pure JavaScript (`isDesktopOnly: false`, zero external CLI/Pandoc binaries, zero DOM, zero Node built-ins, zero regex lookbehinds).
 - Pass compiled outlines, active Markdown chapters, and R&R Rebuttal packets through the fail-closed IRB Shield (`scrubIrbText`) whenever armed.
 - Keep `0` hits for `innerHTML`, `!important`, `text-decoration`, `activeLeaf`, and bare `fetch(`.
-- **Shared Module Byte-Parity (`cmp -s`):** Shared pure-JS cores and cross-app `pipeline-guide-*` modules across the 16-repository Aporia Atelier suite must remain byte-identical across every consuming repository and pass all unit tests + Zero-PII checks before opening a pull request.
+- **Shared Module Byte-Parity (`cmp -s`):** Shared pure-JS cores and cross-app `pipeline-guide-*` modules across the 18-repository Aporia Atelier suite must remain byte-identical across every consuming repository and pass all unit tests + Zero-PII checks before opening a pull request.
 
 ## Pull Requests
 
