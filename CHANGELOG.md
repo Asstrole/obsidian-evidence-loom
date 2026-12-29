@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.2] - 2026-12-29
+
+- Direct 1-click Zotero Desktop → Evidence Loom (`L3.5` Manuscript & R&R) deep-link protocol bridge (`obsidian://aporia-atelier?target=evidence-loom`).
+
 ## [1.4.1] - 2026-12-28
 
 - Button-complete 6-tab Evidence Loom Visual Studio Guide upgrade, `[?]` header buttons on Advisor/Rebuttal `.docx` import modals + exact active-tab routing, zero-`:has()` CSS deduplication, and unified 2-tier Aporia Orb menu.
