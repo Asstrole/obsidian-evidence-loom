@@ -1,7 +1,7 @@
 {
   "id": "evidence-loom",
   "name": "Evidence Loom",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "minAppVersion": "1.5.0",
   "description": "Zero-CLI manuscript loom bridging literature notes and synthesis directly to submission-ready .docx (with native Word comments), .tex, .qmd, and .typ with pre-drafting epistemic meters and provenance gating.",
   "author": "Asstrole",

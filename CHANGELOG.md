@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.3] - 2026-12-29
+
+- Host-window focus activation when launching Evidence Loom (`L3.5`) from Zotero Desktop's main menu or `[Orb] Atelier` column.
+
 ## [1.4.2] - 2026-12-29
 
 - Direct 1-click Zotero Desktop → Evidence Loom (`L3.5` Manuscript & R&R) deep-link protocol bridge (`obsidian://aporia-atelier?target=evidence-loom`).
