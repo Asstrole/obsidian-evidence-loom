@@ -23,6 +23,8 @@ const {
   installSuiteMultiWindowMenuGuard,
   teardownSuiteMultiWindowMenuGuard,
   enhanceAporiaChartStage,
+  openObsidianFileTarget,
+  pairButtonWithDualOpenPopout,
 } = require("./ui/pipeline-guide-ui.js");
 
 const {
@@ -2330,20 +2332,26 @@ class EvidenceLoomView extends ItemView {
         const openNoteBtn = headActs.createEl("button", { type: "button", cls: "el-btn el-btn-xs", text: "Open Note" });
         setObsTip(openNoteBtn, "Open source Literature Note in a tab");
         openNoteBtn.addEventListener("click", async () => {
+          if (typeof openObsidianFileTarget === "function") {
+            await openObsidianFileTarget(this.plugin.app, item.sourcePath, { newWindow: false });
+            return;
+          }
           const srcFile = this.plugin.app.vault.getAbstractFileByPath(item.sourcePath);
           if (srcFile && typeof this.plugin.app.workspace.getLeaf === "function") {
             await this.plugin.app.workspace.getLeaf("tab").openFile(srcFile);
           }
         });
-        if (!(obsidian.Platform && obsidian.Platform.isMobile)) {
-          const openNoteWinBtn = headActs.createEl("button", { type: "button", cls: "el-btn el-btn-xs", text: "⧉" });
-          setObsTip(openNoteWinBtn, "Open source Literature Note in a floating pop-out window (keeps Evidence Loom in view)");
-          openNoteWinBtn.addEventListener("click", async () => {
+        if (typeof pairButtonWithDualOpenPopout === "function") {
+          pairButtonWithDualOpenPopout(openNoteBtn, async () => {
+            if (typeof openObsidianFileTarget === "function") {
+              await openObsidianFileTarget(this.plugin.app, item.sourcePath, { newWindow: true });
+              return;
+            }
             const srcFile = this.plugin.app.vault.getAbstractFileByPath(item.sourcePath);
             if (srcFile && typeof this.plugin.app.workspace.getLeaf === "function") {
               await this.plugin.app.workspace.getLeaf("window").openFile(srcFile);
             }
-          });
+          }, { title: "Open source Literature Note in a floating pop-out window (keeps Evidence Loom in view)" });
         }
       }
       const deskApi = this.plugin.getZoteroDeskApi();
@@ -2352,9 +2360,14 @@ class EvidenceLoomView extends ItemView {
           || (item.citekey && typeof deskApi.getItemByCitekey === "function" ? deskApi.getItemByCitekey(item.citekey) : null))
         : null;
       if (deskMatch && deskMatch.hasPdf) {
-        const openPdfBtn = headActs.createEl("button", { cls: "el-btn el-btn-xs", text: "Open PDF" });
+        const openPdfBtn = headActs.createEl("button", { type: "button", cls: "el-btn el-btn-xs", text: "Open PDF" });
         setObsTip(openPdfBtn, `Open PDF in Zotero Desk Reader${item.page ? ` (p. ${item.page})` : ""}`);
-        openPdfBtn.addEventListener("click", () => this.plugin.openEvidenceItemPdf(item));
+        openPdfBtn.addEventListener("click", () => this.plugin.openEvidenceItemPdf(item, { newWindow: false }));
+        if (typeof pairButtonWithDualOpenPopout === "function") {
+          pairButtonWithDualOpenPopout(openPdfBtn, () => this.plugin.openEvidenceItemPdf(item, { newWindow: true }), {
+            title: `Open PDF in a floating pop-out Zotero Desk Reader window${item.page ? ` (p. ${item.page})` : ""}`,
+          });
+        }
       }
     }
     const collapseBtn = headActs.createEl("button", { cls: "el-btn el-btn-xs", text: "\u25BC" });
@@ -4298,18 +4311,19 @@ class EvidenceLoomPlugin extends Plugin {
     return direct && Number(direct.apiVersion) >= 1 ? direct : null;
   }
 
-  async openEvidenceItemPdf(item) {
+  async openEvidenceItemPdf(item, opts = {}) {
     if (!item) return false;
     const api = this.getZoteroDeskApi();
     if (!api || typeof api.openPdfInReaderTab !== "function") {
       new Notice("Zotero Desk (Layer 0) is not active.");
       return false;
     }
+    const paneMode = opts && opts.newWindow ? "window" : "split-right";
     const ok = await api.openPdfInReaderTab({
       itemKey: item.zoteroItemKey || undefined,
       citekey: item.citekey || undefined,
       page: parseInt(String(item.page || ""), 10) || 1,
-    }, "split-right");
+    }, paneMode);
     if (!ok) {
       new Notice(`No linked PDF found in Zotero Desk for @${item.citekey || item.zoteroItemKey || "item"}.`);
     }

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.9] - 2026-12-31
+
+- Paired Quote Inspector Dual-Open ([Open Note | ⧉] + [Open PDF | ⧉]) pop-out window parity matching Zotero Desktop 1:1, plus atomic .tmp/.bak cross-session Atelier Cart persistence.
+
 ## [1.4.8] - 2026-12-30
 
 - Native Slate/Paper theme re-rendering on Epistemic Readiness gauge in 88vh auto-fit Pop-Out Chart Lightbox, recessed 4.5px LCD badges, itemized 00_Contents.md archive guard, and Universal [🛒] Share Kit Cockpit Bridge.
