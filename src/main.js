@@ -22,6 +22,7 @@ const {
   teardownSuiteWorkspaceHistoryIfEmpty,
   installSuiteMultiWindowMenuGuard,
   teardownSuiteMultiWindowMenuGuard,
+  enhanceAporiaChartStage,
 } = require("./ui/pipeline-guide-ui.js");
 
 const {
@@ -2465,6 +2466,16 @@ class EvidenceLoomView extends ItemView {
         const isLight = Boolean(body.ownerDocument && body.ownerDocument.body && body.ownerDocument.body.classList && body.ownerDocument.body.classList.contains("theme-light"));
         const gaugeWrap = body.createDiv({ cls: "el-gauge-svg-wrap" });
         appendSafeSvg(gaugeWrap, core.renderEpistemicReadinessGaugeSVG(m, { theme: isLight ? "light" : "dark" }));
+        if (typeof enhanceAporiaChartStage === "function") {
+          enhanceAporiaChartStage(this.app, gaugeWrap, {
+            title: "Epistemic Readiness & 9-Slot Chromatic Balance",
+            stageId: "l35",
+            getSvgForTheme: (th) =>
+              core.renderEpistemicReadinessGaugeSVG(m, {
+                theme: th === "light" ? "light" : "dark",
+              }),
+          });
+        }
       }
 
     // 4 Meter Bento Cards
