@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.8] - 2026-12-30
+
+- Native Slate/Paper theme re-rendering on Epistemic Readiness gauge in 88vh auto-fit Pop-Out Chart Lightbox, recessed 4.5px LCD badges, itemized 00_Contents.md archive guard, and Universal [🛒] Share Kit Cockpit Bridge.
+
 ## [1.4.7] - 2026-12-30
 
 - Upgraded shared Aporia Atelier chart stage engine with inline pan/zoom HUD, full-screen Pop-Out Chart Lightbox (Slate/Paper toggle, .svg & 2x .png export), and Universal Share Kit staging.
