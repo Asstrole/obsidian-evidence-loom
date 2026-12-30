@@ -1236,8 +1236,8 @@ test("Wave 2 Hardening: W2-DR-14, W2-FA-02 (fail-closed IRB), 24, 30, 36, 61, 66
 
     // W2-FA-80: Fallback version synced to 1.4.0
     const regEntry = globalThis.window.__researcherSuiteRegistry.getPlugin("evidence-loom");
-    assert.equal(regEntry.version, "1.4.5");
-    assert.equal(regEntry.getHealth().version, "1.4.5");
+    assert.equal(regEntry.version, "1.4.6");
+    assert.equal(regEntry.getHealth().version, "1.4.6");
 
     // W2-FA-24: Commands keep IDs, trim redundant "Evidence Loom" from name
     assert.equal(commands["open-evidence-loom"].id, "open-evidence-loom");
