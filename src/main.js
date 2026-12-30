@@ -16,6 +16,7 @@ const {
   recordWorkspaceNavState,
   renderUnifiedHeader,
   showWindowAwareNotice,
+  stageUniversalShareKitAssets,
   dismissActiveWorkspaceMenu,
   teardownFloatingSuiteDocks,
   teardownSuiteWorkspaceHistoryIfEmpty,
@@ -4841,7 +4842,15 @@ class EvidenceLoomPlugin extends Plugin {
       await stager(clean, { openShareStudio, sourceLabel: "Evidence Loom" });
       return true;
     }
-    new Notice(`Saved to ${clean[0]}. Enable Taxonomy Triage to stage directly into the Share Kit Cart.`);
+    if (typeof stageUniversalShareKitAssets === "function") {
+      const uRes = await stageUniversalShareKitAssets(this.app, clean, {
+        openDrawer: openShareStudio,
+        sourceLabel: "Evidence Loom",
+        stageId: "l3.5",
+      });
+      return Boolean(uRes && uRes.ok);
+    }
+    new Notice(`Saved to ${clean[0]} and ready for Colleague Share Kit staging.`);
     return false;
   }
 
