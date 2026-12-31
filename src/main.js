@@ -25,6 +25,12 @@ const {
   enhanceAporiaChartStage,
   openObsidianFileTarget,
   pairButtonWithDualOpenPopout,
+  createAvionicsSelect,
+  replaceSettingDropdownWithAvionicsSelect,
+  createAvionicsRockerSwitch,
+  renderSemicircularAvionicsGaugeSvg,
+  mountAvionicsSvg,
+  bindObsidianShareKitToggle,
 } = require("./ui/pipeline-guide-ui.js");
 
 const {
@@ -90,7 +96,7 @@ const TAB_META = {
     label: "Pre-Submission Gate",
     kicker: "CLOSED-LOOP LAYER 4 INTEGRITY",
     heading: "Pre-Submission Provenance Gate",
-    desc: "Run Citation Provenance Auditor checks prior to export, inspect blockers or retracted DOIs, and keep an explicit override audit trail.",
+    desc: "Run Citation Provenance checks prior to export, inspect blockers or retracted DOIs, and keep an explicit override audit trail.",
   },
   rebuttal: {
     id: "rebuttal",
@@ -272,11 +278,19 @@ function renderElModalHeader(modal, plugin, titleText, emblemLabel, opts = {}) {
     modal.titleEl.style.display = "none";
   }
   const theme = getEffectiveUiTheme(plugin, box);
-  const head = box.createDiv({ cls: "el-modal-head" });
-  const logo = head.createDiv({ cls: "el-modal-bento-logo" });
-  appendSafeSvg(logo, core.renderLoomLogoBentoSVG(theme));
-  head.createEl("h3", { cls: "el-modal-head-title", text: titleText });
-  const right = head.createDiv({ cls: "el-modal-head-right" });
+  const uhead = renderUnifiedHeader(box, modal.app, {
+    variant: "modal",
+    inModal: true,
+    extraClass: "el-aa-modal-head",
+    rightClass: "el-modal-head-right",
+    stageId: "l35",
+    tone: "loom",
+    bentoSvg: core.renderLoomLogoBentoSVG(theme),
+    title: titleText,
+    subtitle: opts.subtitle || "",
+    titleTag: "h3",
+  });
+  const right = uhead.rightEl;
   if (typeof appendBetaBadge === "function") {
     appendBetaBadge(right, modal.app, { sourcePluginId: "evidence-loom", sourcePluginName: titleText });
   }
@@ -305,7 +319,7 @@ function renderElModalHeader(modal, plugin, titleText, emblemLabel, opts = {}) {
     });
   }
   appendElAporiaAtelierMark(right, emblemLabel || titleText, theme, false);
-  return head;
+  return uhead.rootEl;
 }
 
 function appendRichDescSegments(parent, segments) {
@@ -638,10 +652,11 @@ class AdvisorCommentImportModal extends Modal {
 
     const docxVaultFiles = this.app.vault.getFiles().filter((f) => f.extension.toLowerCase() === "docx");
 
-    new Setting(box)
-      .setName("Target Markdown manuscript")
-      .setDesc("Vault .md draft that will receive the imported reviewer comments.")
-      .addDropdown((dd) => {
+    replaceSettingDropdownWithAvionicsSelect(
+      new Setting(box)
+        .setName("Target Markdown manuscript")
+        .setDesc("Vault .md draft that will receive the imported reviewer comments."),
+      (dd) => {
         for (const f of mdFiles.slice(0, 250)) dd.addOption(f.path, f.path);
         if (targetMdFile) dd.setValue(targetMdFile.path);
         dd.onChange((v) => {
@@ -649,13 +664,18 @@ class AdvisorCommentImportModal extends Modal {
           previewResult = null;
           renderPreview();
         });
-      });
+      },
+      { app: this.app }
+    );
+
+    let fileLcdEl = null;
 
     if (docxVaultFiles.length > 0) {
-      new Setting(box)
-        .setName("Choose a .docx file in Vault")
-        .setDesc("Select an exported or advisor-returned .docx stored inside your vault.")
-        .addDropdown((dd) => {
+      replaceSettingDropdownWithAvionicsSelect(
+        new Setting(box)
+          .setName("Choose a .docx file in Vault")
+          .setDesc("Select an exported or advisor-returned .docx stored inside your vault."),
+        (dd) => {
           dd.addOption("", "— Select vault .docx —");
           for (const df of docxVaultFiles) dd.addOption(df.path, df.path);
           dd.onChange(async (v) => {
@@ -665,24 +685,39 @@ class AdvisorCommentImportModal extends Modal {
               const buf = await this.app.vault.readBinary(df);
               selectedDocxBytes = new Uint8Array(buf);
               selectedDocxLabel = df.path;
+              if (fileLcdEl) fileLcdEl.textContent = df.name || df.path;
               await runDryRun();
             }
           });
-        });
+        },
+        { app: this.app }
+      );
     }
 
     const uploadRow = new Setting(box)
       .setName("Or browse local .docx from disk")
       .setDesc("Works with DEFLATE-compressed Microsoft Word and LibreOffice Writer .docx files.");
     const fileInput = uploadRow.controlEl.createEl("input", {
+      cls: "el-hidden-file-input",
       attr: { type: "file", accept: ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
     });
+    const chooseFileBtn = uploadRow.controlEl.createEl("button", {
+      type: "button",
+      cls: "el-btn el-btn-sm el-file-trigger-btn",
+      text: "📂 Choose .docx…",
+    });
+    fileLcdEl = uploadRow.controlEl.createSpan({
+      cls: "aa-lcd-readout el-file-lcd",
+      text: "No file chosen",
+    });
+    chooseFileBtn.addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", async () => {
       const f = fileInput.files && fileInput.files[0];
       if (!f) return;
       const buf = await f.arrayBuffer();
       selectedDocxBytes = new Uint8Array(buf);
       selectedDocxLabel = f.name;
+      if (fileLcdEl) fileLcdEl.textContent = f.name;
       await runDryRun();
     });
 
@@ -847,11 +882,14 @@ class RebuttalDocxImportModal extends Modal {
       text: "Extract Word margin comments (word/comments.xml) along with their anchored manuscript sentences directly into structured R&R Critique Cards.",
     });
 
+    let fileLcdEl = null;
+
     if (docxFiles.length > 0) {
-      new Setting(box)
-        .setName("Choose a .docx file in Vault")
-        .setDesc("Select an exported or reviewer-returned .docx stored inside your vault.")
-        .addDropdown((d) => {
+      replaceSettingDropdownWithAvionicsSelect(
+        new Setting(box)
+          .setName("Choose a .docx file in Vault")
+          .setDesc("Select an exported or reviewer-returned .docx stored inside your vault."),
+        (d) => {
           d.addOption("", "— Select vault .docx —");
           for (const f of docxFiles) d.addOption(f.path, f.path);
           d.onChange(async (v) => {
@@ -862,18 +900,32 @@ class RebuttalDocxImportModal extends Modal {
               selectedBytes = new Uint8Array(bin);
               selectedLabel = df.path;
               selectedBasename = df.basename;
+              if (fileLcdEl) fileLcdEl.textContent = df.name || df.path;
               runDryRun();
             }
           });
-        });
+        },
+        { app: this.app }
+      );
     }
 
     const uploadRow = new Setting(box)
       .setName("Or browse local .docx from disk")
       .setDesc("Works with DEFLATE-compressed Microsoft Word and LibreOffice Writer .docx manuscripts.");
     const fileInput = uploadRow.controlEl.createEl("input", {
+      cls: "el-hidden-file-input",
       attr: { type: "file", accept: ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
     });
+    const chooseFileBtn = uploadRow.controlEl.createEl("button", {
+      type: "button",
+      cls: "el-btn el-btn-sm el-file-trigger-btn",
+      text: "📂 Choose .docx…",
+    });
+    fileLcdEl = uploadRow.controlEl.createSpan({
+      cls: "aa-lcd-readout el-file-lcd",
+      text: "No file chosen",
+    });
+    chooseFileBtn.addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", async () => {
       const f = fileInput.files && fileInput.files[0];
       if (!f) return;
@@ -881,6 +933,7 @@ class RebuttalDocxImportModal extends Modal {
       selectedBytes = new Uint8Array(buf);
       selectedLabel = f.name;
       selectedBasename = String(f.name || "").replace(/\.docx$/i, "");
+      if (fileLcdEl) fileLcdEl.textContent = f.name;
       runDryRun();
     });
 
@@ -1040,22 +1093,20 @@ class ProvenanceOverrideModal extends Modal {
         });
       });
 
-    new Setting(box)
-      .addButton((b) =>
-        b
-          .setButtonText("Cancel export")
-          .setCta()
-          .onClick(() => this.finish({ proceed: false, reason: "" }))
-      )
-      .addButton((b) =>
-        b
-          .setButtonText("Override & export anyway")
-          .setWarning()
-          .onClick(() => {
-            const val = reasonInput ? reasonInput.getValue().trim() : this.reason;
-            this.finish({ proceed: true, reason: val || "Explicit user override (no reason provided)" });
-          })
-      );
+    const actFooter = new Setting(box);
+    if (actFooter.settingEl) actFooter.settingEl.addClass("el-modal-actions-row");
+    actFooter
+      .addButton((b) => {
+        if (b.buttonEl) b.buttonEl.classList.add("el-neutral-modal-btn");
+        b.setButtonText("Cancel export").onClick(() => this.finish({ proceed: false, reason: "" }));
+      })
+      .addButton((b) => {
+        if (b.buttonEl) b.buttonEl.classList.add("el-amber-warn-btn");
+        b.setButtonText("Override & Export").onClick(() => {
+          const val = reasonInput ? reasonInput.getValue().trim() : this.reason;
+          this.finish({ proceed: true, reason: val || "Explicit user override (no reason provided)" });
+        });
+      });
   }
 
   finish(result) {
@@ -1153,7 +1204,7 @@ function renderElSuiteIconDock(host, app, selfTarget) {
     { target: "research-radar", pluginId: "taxonomy-pdf-triage", viewTypes: ["taxonomy-research-radar"], icon: "radar", tone: "radar", label: "Research Radar", tip: "L2 · Taxonomy Triage — Open Research Radar", run: () => { const p = plugins["taxonomy-pdf-triage"]; if (p && typeof p.activateResearchRadarView === "function") return p.activateResearchRadarView(); execCmd("taxonomy-pdf-triage:open-research-radar"); } },
     { target: "taxonomy-constellation", pluginId: "taxonomy-constellation", viewTypes: ["taxonomy-constellation-view"], icon: "sparkles", tone: "constellation", label: "Taxonomy Constellation", tip: "L3 · Taxonomy Constellation — Open Visual Literature Canvas", run: () => { const p = plugins["taxonomy-constellation"]; if (p && typeof p.activateView === "function") return p.activateView(); execCmd("taxonomy-constellation:open-constellation"); } },
     { target: "evidence-loom", pluginId: "evidence-loom", viewTypes: [VIEW_TYPE_EVIDENCE_LOOM], icon: "layers", tone: "loom", label: "Evidence Loom", tip: "L3.5 · Evidence Loom — Open Manuscript Outliner", run: (btn) => { const p = plugins["evidence-loom"]; if (p && typeof p.activateView === "function") return p.activateView(btn); execCmd("evidence-loom:open-evidence-loom"); } },
-    { target: "citation-provenance", pluginId: "citation-provenance", viewTypes: ["citation-provenance-audit"], icon: "shield-check", tone: "shield", label: "Citation Provenance Auditor", tip: "L4 · Citation Provenance Auditor — Open Audit Sidebar", run: () => { const p = plugins["citation-provenance"]; if (p && typeof p.activateView === "function") return p.activateView(); execCmd("citation-provenance:open-sidebar"); } },
+    { target: "citation-provenance", pluginId: "citation-provenance", viewTypes: ["citation-provenance-audit"], icon: "shield-check", tone: "shield", label: "Citation Provenance", tip: "L4 · Citation Provenance — Open Audit Sidebar", run: () => { const p = plugins["citation-provenance"]; if (p && typeof p.activateView === "function") return p.activateView(); execCmd("citation-provenance:open-sidebar"); } },
     { target: "atelier-organon", pluginId: "atelier-organon", viewTypes: ["atelier-organon-view"], icon: "compass", tone: "organon", label: "Atelier Organon", tip: "L5 · Atelier Organon — Open AI Workbench", run: () => { const p = plugins["atelier-organon"]; if (p && typeof p.activateView === "function") return p.activateView(); execCmd("atelier-organon:open-workbench"); } },
     { target: "vault-fleet-sync", pluginId: "vault-fleet-sync", viewTypes: ["vault-fleet-matrix-view"], icon: "folder-sync", tone: "fleet", label: "Vault Fleet Sync", tip: "L5 · Vault Fleet Sync — Open Fleet Matrix", run: () => { const p = plugins["vault-fleet-sync"]; if (p && typeof p.activateMatrixView === "function") return p.activateMatrixView(); execCmd("vault-fleet-sync:open-fleet-matrix"); } },
   ];
@@ -1188,6 +1239,7 @@ class EvidenceLoomView extends ItemView {
       exportFormat: "docx",
       compilerDrawerOpen: true,
       gateFilter: "all",
+      meterLampFilter: "all",
       rebuttalStatusFilter: "all",
       rebuttalReviewerFilter: "all",
       openEvidencePickerCardId: null,
@@ -1396,7 +1448,7 @@ class EvidenceLoomView extends ItemView {
       "Export .docx",
       "Run gate and compile Outline Loom as submission-ready .docx with Word margin comments",
       () => this.plugin.runGatedExport("docx"),
-      true
+      activeTab !== "compiler"
     );
     this.mkActionBtn(
       grpCompile,
@@ -1414,24 +1466,42 @@ class EvidenceLoomView extends ItemView {
       "Import advisor / peer-reviewer Word (.docx) margin comments back into Markdown %% [Author]: ... %%",
       (ev) => this.plugin.openModalInWindow(new AdvisorCommentImportModal(this.app, this.plugin), ev.currentTarget)
     );
-    this.mkActionBtn(
-      grpExchange,
-      "package-plus",
-      "+ Share Kit",
-      "Stage compiled manuscripts & R&R outputs from _Manuscripts/ into the Command Center Share Kit Cart (or export .docx & stage if none exist yet)",
-      () => this.plugin.stageExportsInShareKit()
-    );
-    const curPref = this.plugin.settings.themeMode || "follow";
-    const themeBtn = grpExchange.createEl("button", {
+    const skTopBtn = grpExchange.createEl("button", {
+      type: "button",
       cls: "el-btn el-btn-sm",
-      text: curPref === "follow" ? "OLED" : curPref === "oled" ? "Light" : "Theme",
     });
-    setObsTip(themeBtn, "Cycle Obsidian native theme, optional OLED (#05070a), and Light mode");
-    themeBtn.addEventListener("click", async () => {
-      this.plugin.settings.themeMode =
-        curPref === "follow" ? "oled" : curPref === "oled" ? "light" : "follow";
-      await this.plugin.saveState();
-      this.render();
+    const outPrefixNorm = `${elOutFolder}/`.toLowerCase();
+    const stagingPrefixNorm = `${normalizePath((this.plugin.settings && this.plugin.settings.stagingFolder) || "_Manuscripts/_Loom_Staging")}/`.toLowerCase();
+    bindObsidianShareKitToggle(skTopBtn, this.app, {
+      labelIdle: "🎁 + Share Kit",
+      labelLoaded: "✓ Share Kit",
+      matchItem: (it) => {
+        if (!it) return false;
+        const rel = String(it.relPath || it.id || "").toLowerCase();
+        return Boolean(
+          String(it.sourcePluginId || "") === "evidence-loom" ||
+            (rel.startsWith(outPrefixNorm) && !rel.startsWith(stagingPrefixNorm))
+        );
+      },
+      sourcePluginId: "evidence-loom",
+      sourcePluginName: "Evidence Loom",
+      stageId: "l35",
+      tipIdle: "Stage compiled manuscripts & R&R outputs from _Manuscripts/ into Colleague Share Kit (or export .docx & stage if none exist yet)",
+      tipLoaded: "Manuscript outputs staged in Share Kit — click again to remove",
+      buildAssets: async () => {
+        const existing = (this.app.vault.getFiles() || []).filter((f) => {
+          const p = String((f && f.path) || "");
+          const low = p.toLowerCase();
+          if (!low.startsWith(outPrefixNorm)) return false;
+          if (/\/_archive\//i.test(p)) return false;
+          if (/(?:^|\/)_loom_staging(?:\/|$)/i.test(p)) return false;
+          if (stagingPrefixNorm && low.startsWith(stagingPrefixNorm)) return false;
+          return true;
+        });
+        if (existing.length > 0) return existing.map((f) => f.path);
+        const f = await this.plugin.runGatedExport("docx");
+        return f && f.path ? [f.path] : [];
+      },
     });
     actionsTrack.createSpan({ cls: "aa-edge-track-kicker", text: "MANUSCRIPT STUDIO" });
 
@@ -1641,9 +1711,12 @@ class EvidenceLoomView extends ItemView {
       ["note-claim", "Claims"],
     ]) {
       const cnt = val === "all" ? allItems.length : (kindCounts[val] || 0);
+      const isKindAct = this.ui.kindFilter === val;
       const p = kindGroup.createEl("button", {
-        cls: `el-cc-pill${this.ui.kindFilter === val ? " is-active" : ""}${cnt === 0 ? " is-zero" : ""}`,
+        type: "button",
+        cls: `el-cc-pill${isKindAct ? " is-active" : ""}${cnt === 0 ? " is-zero" : ""}`,
         text: `${label} (${cnt})`,
+        attr: { "aria-pressed": isKindAct ? "true" : "false" },
       });
       p.addEventListener("click", () => {
         this.ui.kindFilter = val;
@@ -1662,9 +1735,12 @@ class EvidenceLoomView extends ItemView {
       ["neutral", "Neutral"],
     ]) {
       const cnt = val === "all" ? allItems.length : (stanceCounts[val] || 0);
+      const isStanceAct = this.ui.stanceFilter === val;
       const p = stanceGroup.createEl("button", {
-        cls: `el-cc-pill${this.ui.stanceFilter === val ? " is-active" : ""}${cnt === 0 ? " is-zero" : ""}`,
+        type: "button",
+        cls: `el-cc-pill${isStanceAct ? " is-active" : ""}${cnt === 0 ? " is-zero" : ""}`,
         text: `${label} (${cnt})`,
+        attr: { "aria-pressed": isStanceAct ? "true" : "false" },
       });
       p.addEventListener("click", () => {
         this.ui.stanceFilter = val;
@@ -1675,9 +1751,12 @@ class EvidenceLoomView extends ItemView {
 
     const track2 = tracksStack.createDiv({ cls: "aa-edge-track is-cyan el-outline-track" });
     const slotGroup = track2.createDiv({ cls: "el-track-seg-group" });
+    const isAllSlots = this.ui.slotFilter === "all";
     const allSlotBtn = slotGroup.createEl("button", {
-      cls: `el-cc-pill${this.ui.slotFilter === "all" ? " is-active" : ""}`,
+      type: "button",
+      cls: `el-cc-pill${isAllSlots ? " is-active" : ""}`,
       text: "All Slots",
+      attr: { "aria-pressed": isAllSlots ? "true" : "false" },
     });
     allSlotBtn.addEventListener("click", () => {
       this.ui.slotFilter = "all";
@@ -1685,8 +1764,11 @@ class EvidenceLoomView extends ItemView {
     });
     for (const s of slots) {
       const cnt = slotCounts[Number(s.num)] || 0;
+      const isSlotAct = String(this.ui.slotFilter) === String(s.num);
       const p = slotGroup.createEl("button", {
-        cls: `el-cc-pill${String(this.ui.slotFilter) === String(s.num) ? " is-active" : ""}${cnt === 0 ? " is-zero" : ""}`,
+        type: "button",
+        cls: `el-cc-pill${isSlotAct ? " is-active" : ""}${cnt === 0 ? " is-zero" : ""}`,
+        attr: { "aria-pressed": isSlotAct ? "true" : "false" },
       });
       createDotSpan(p, s.hex, "is-xs");
       p.createSpan({ text: `${s.num} · ${s.name} (${cnt})` });
@@ -1907,11 +1989,18 @@ class EvidenceLoomView extends ItemView {
     const backdrop = root.createDiv({ cls: "el-inline-dialog-backdrop" });
     const dialog = backdrop.createDiv({ cls: "el-inline-dialog" });
     const uiTheme = getEffectiveUiTheme(this.plugin, root);
-    const dlgHead = dialog.createDiv({ cls: "el-inline-dialog-head" });
-    const dlgLogo = dlgHead.createDiv({ cls: "el-modal-bento-logo" });
-    appendSafeSvg(dlgLogo, core.renderLoomLogoBentoSVG(uiTheme));
-    dlgHead.createEl("h4", { cls: "el-inline-dialog-title el-modal-head-title", text: "Add Outline Section" });
-    const dlgRight = dlgHead.createDiv({ cls: "el-modal-head-right" });
+    const dlgUhead = renderUnifiedHeader(dialog, this.app, {
+      variant: "modal",
+      inModal: true,
+      extraClass: "el-inline-dialog-head",
+      rightClass: "el-modal-head-right",
+      stageId: "l35",
+      tone: "loom",
+      bentoSvg: core.renderLoomLogoBentoSVG(uiTheme),
+      title: "Add Outline Section",
+      titleTag: "h4",
+    });
+    const dlgRight = dlgUhead.rightEl;
     if (typeof appendBetaBadge === "function") {
       appendBetaBadge(dlgRight, this.app, { sourcePluginId: "evidence-loom", sourcePluginName: "Add Outline Section" });
     }
@@ -2391,27 +2480,40 @@ class EvidenceLoomView extends ItemView {
       return grp;
     };
 
-    const stanceSel = field("Stance").createEl("select", { cls: "el-select" });
-    for (const sVal of core.VALID_STANCES) {
-      const opt = stanceSel.createEl("option", { text: sVal, attr: { value: sVal } });
-      if (item.stance === sVal) opt.selected = true;
-    }
-    stanceSel.addEventListener("change", async () => {
-      item.stance = stanceSel.value;
-      await this.plugin.saveState();
-      this.render();
+    createAvionicsSelect(field("Stance"), {
+      app: this.app,
+      cls: "el-avio-full",
+      heading: "Evidence Stance",
+      ariaLabel: "Stance",
+      options: core.VALID_STANCES.map((sVal) => ({ value: sVal, label: sVal })),
+      value: item.stance || "supporting",
+      onChange: async (v) => {
+        item.stance = v;
+        await this.plugin.saveState();
+        this.render();
+      },
     });
 
-    const slotSel = field("Taxonomy Slot (1-9)").createEl("select", { cls: "el-select" });
-    slotSel.createEl("option", { text: "None", attr: { value: "" } });
-    for (const s of slots) {
-      const opt = slotSel.createEl("option", { text: `${s.num} · ${s.name}`, attr: { value: String(s.num) } });
-      if (Number(item.slot) === Number(s.num)) opt.selected = true;
-    }
-    slotSel.addEventListener("change", async () => {
-      item.slot = slotSel.value ? Number(slotSel.value) : null;
-      await this.plugin.saveState();
-      this.render();
+    createAvionicsSelect(field("Taxonomy Slot (1-9)"), {
+      app: this.app,
+      cls: "el-avio-full",
+      heading: "Taxonomy Slot (1–9)",
+      ariaLabel: "Taxonomy Slot (1-9)",
+      options: [
+        { value: "", label: "None" },
+        ...slots.map((s) => ({
+          value: String(s.num),
+          label: `${s.num} · ${s.name}`,
+          desc: s.label || "",
+          swatchHex: s.hex || "",
+        })),
+      ],
+      value: item.slot ? String(item.slot) : "",
+      onChange: async (v) => {
+        item.slot = v ? Number(v) : null;
+        await this.plugin.saveState();
+        this.render();
+      },
     });
 
     const pageInp = field("Page Locator").createEl("input", { cls: "el-input", attr: { type: "text", value: item.page || "", placeholder: "14" } });
@@ -2445,35 +2547,118 @@ class EvidenceLoomView extends ItemView {
 
   // ── Tab 2: Epistemic Evidence Meters ───────────────────────────────────────
 
+  renderHeroAnnunciatorLamps(parent, m, gateObj, mode) {
+    const sections = (this.plugin.state.outline && Array.isArray(this.plugin.state.outline.sections)) ? this.plugin.state.outline.sections : [];
+    const totalSecs = sections.length;
+    const citedSecs = sections.filter((s) => Array.isArray(s.itemIds) && s.itemIds.length > 0).length;
+    const gateScore = gateObj && gateObj.score != null ? gateObj.score : 100;
+    const gateStatus = gateObj && gateObj.status ? String(gateObj.status).toUpperCase() : "READY";
+    const activeLamp = this.ui.meterLampFilter || "all";
+
+    const lampsWrap = parent.createDiv({ cls: "el-annunciator-strip" });
+    const lampDefs = [
+      {
+        id: "cited-sections",
+        kicker: "CITED SECTIONS",
+        val: `${citedSecs}/${totalSecs}`,
+        tone: totalSecs > 0 && citedSecs === totalSecs ? "ok" : citedSecs > 0 ? "warn" : "bad",
+        tip: "Filter / highlight section citation coverage",
+      },
+      {
+        id: "labs-neff",
+        kicker: "INDEPENDENT LABS N_EFF",
+        val: `N_eff ${m.diversity.shannonNeff}`,
+        tone: m.diversity.status === "healthy" ? "ok" : m.diversity.status === "empty" ? "idle" : "warn",
+        tip: "Filter / highlight independent author & lab diversity (Shannon N_eff)",
+      },
+      {
+        id: "contrast",
+        kicker: "CONTRAST COVERAGE",
+        val: `${Math.round((m.stance.contrastRatio || 0) * 100)}% (${m.stance.counts.contrasting})`,
+        tone: m.stance.status === "balanced" ? "ok" : m.stance.status === "empty" ? "idle" : "warn",
+        tip: "Filter / highlight contrasting & dialectical counter-evidence coverage",
+      },
+      {
+        id: "audit-gate",
+        kicker: "AUDIT GATE",
+        val: `${gateScore}/100 · ${gateStatus}`,
+        tone: m.retraction.counts.retracted > 0 || (gateObj && gateObj.status === "block") ? "bad" : gateObj && gateObj.status === "pass" ? "ok" : "warn",
+        tip: "Filter / highlight Layer 4 Citation Provenance & retraction gate status",
+      },
+    ];
+
+    for (const ld of lampDefs) {
+      const isPressed = activeLamp === ld.id;
+      const btn = lampsWrap.createEl("button", {
+        type: "button",
+        cls: `el-annunciator-lamp is-lamp-${ld.tone}${isPressed ? " is-active" : ""}`,
+        attr: { "aria-pressed": isPressed ? "true" : "false" },
+      });
+      btn.createSpan({ cls: "el-annunciator-led" });
+      const txtCol = btn.createDiv({ cls: "el-annunciator-copy" });
+      txtCol.createSpan({ cls: "el-annunciator-kicker", text: ld.kicker });
+      txtCol.createSpan({ cls: "el-annunciator-val", text: ld.val });
+      setObsTip(btn, ld.tip);
+      btn.addEventListener("click", () => {
+        this.ui.meterLampFilter = isPressed ? "all" : ld.id;
+        if (mode === "gate") {
+          this.ui.gateFilter = !isPressed && ld.id === "audit-gate" ? "block" : "all";
+        }
+        this.render();
+      });
+    }
+  }
+
   renderMetersTab(body) {
     const st = this.plugin.state;
     const assignedItems = this.plugin.getAssignedItems();
     const slots = this.plugin.getActiveSlots();
+    const uiTheme = getEffectiveUiTheme(this.plugin, body);
     const m = core.computeEpistemicMeters(assignedItems, {
       outline: st.outline,
       evidenceById: st.evidenceById,
       slots,
       referenceYear: this.plugin.settings.referenceYear || undefined,
     });
+    const health = this.plugin.getSuiteConnections();
+    const gatePreview = st.lastGate || core.evaluateProvenanceGate(null, assignedItems, {
+      minGateScore: this.plugin.settings.minGateScore,
+      layer4Connected: health.provenance,
+    });
 
-    // Summary readiness banner
+    // Summary readiness banner with Semicircular Avionics SVG Gauge + 4 Clickable Annunciator Lamps
     const summaryCard = body.createDiv({ cls: "el-meter-hero" });
-    createScoreRing(summaryCard, assignedItems.length ? m.readinessScore : null);
-    const heroCopy = summaryCard.createDiv({ cls: "el-meter-hero-copy" });
+    const heroTop = summaryCard.createDiv({ cls: "el-hero-top-row" });
+    const gaugeHost = heroTop.createDiv({ cls: "el-semi-gauge-host" });
+    mountAvionicsSvg(
+      gaugeHost,
+      renderSemicircularAvionicsGaugeSvg({
+        value: assignedItems.length ? m.readinessScore : 0,
+        max: 100,
+        displayValue: assignedItems.length ? `${m.readinessScore}/100` : "—",
+        subLabel: "READINESS",
+        theme: uiTheme,
+        width: 110,
+        height: 64,
+      })
+    );
+    const heroCopy = heroTop.createDiv({ cls: "el-meter-hero-copy" });
     heroCopy.createEl("h4", { cls: "el-hero-title", text: `Pre-Drafting Readiness: ${m.readinessScore}/100` });
     heroCopy.createDiv({
       cls: "el-hero-sub",
       text: `${m.totalItems} assigned card(s) · ${m.diversity.uniqueEntities} unique author/lab group(s) · Coverage ${m.coverage.coveragePct}% (${m.coverage.coveredSlots.length}/${m.coverage.totalSlots} slots)`,
     });
-      if (m.warnings.length) {
-        const warnList = heroCopy.createDiv({ cls: "el-warn-pills" });
-        for (const w of m.warnings) {
-          warnList.createSpan({
-            cls: `el-cc-cell-pill ${w.severity === "critical" ? "is-danger" : "is-outdated"}`,
-            text: w.message,
-          });
-        }
+    if (m.warnings.length) {
+      const warnList = heroCopy.createDiv({ cls: "el-warn-pills" });
+      for (const w of m.warnings) {
+        warnList.createSpan({
+          cls: `el-cc-cell-pill ${w.severity === "critical" ? "is-danger" : "is-outdated"}`,
+          text: w.message,
+        });
       }
+    }
+    this.renderHeroAnnunciatorLamps(summaryCard, m, gatePreview, "meters");
+    const activeLamp = this.ui.meterLampFilter || "all";
 
       if (typeof core.renderEpistemicReadinessGaugeSVG === "function") {
         const isLight = Boolean(body.ownerDocument && body.ownerDocument.body && body.ownerDocument.body.classList && body.ownerDocument.body.classList.contains("theme-light"));
@@ -2495,7 +2680,7 @@ class EvidenceLoomView extends ItemView {
     const grid = body.createDiv({ cls: "el-meters-grid" });
 
     // Card 1: Author / Lab Diversity
-    const cDiv = grid.createDiv({ cls: "el-meter-card is-tone-cyan" });
+    const cDiv = grid.createDiv({ cls: `el-meter-card is-tone-cyan${activeLamp === "labs-neff" ? " is-lamp-focused" : ""}` });
     const cDivH = cDiv.createDiv({ cls: "el-meter-card-head" });
     cDivH.createSpan({ cls: "el-meter-label", text: "Author / Lab Diversity" });
     cDivH.createSpan({
@@ -2516,7 +2701,7 @@ class EvidenceLoomView extends ItemView {
     }
 
     // Card 2: Stance Ratio
-    const cSt = grid.createDiv({ cls: "el-meter-card is-tone-emerald" });
+    const cSt = grid.createDiv({ cls: `el-meter-card is-tone-emerald${activeLamp === "contrast" ? " is-lamp-focused" : ""}` });
     const cStH = cSt.createDiv({ cls: "el-meter-card-head" });
     cStH.createSpan({ cls: "el-meter-label", text: "Stance Ratio" });
     cStH.createSpan({
@@ -2593,7 +2778,7 @@ class EvidenceLoomView extends ItemView {
     });
 
     // Card 4: Retraction Safety
-    const cRet = grid.createDiv({ cls: "el-meter-card is-tone-rose" });
+    const cRet = grid.createDiv({ cls: `el-meter-card is-tone-rose${activeLamp === "audit-gate" ? " is-lamp-focused" : ""}` });
     const cRetH = cRet.createDiv({ cls: "el-meter-card-head" });
     cRetH.createSpan({ cls: "el-meter-label", text: "Retraction Safety" });
     const rCls =
@@ -2655,6 +2840,9 @@ class EvidenceLoomView extends ItemView {
     }
     const tbody = table.createEl("tbody");
     for (const row of m.coverage.matrix) {
+      if (activeLamp === "cited-sections" && row.itemCount > 0 && m.coverage.matrix.some((r) => r.itemCount === 0)) {
+        continue;
+      }
       const tr = tbody.createEl("tr");
       tr.createEl("td", { text: `${row.code} ${row.heading}` });
       tr.createEl("td", { text: row.objectiveId || "—" });
@@ -2751,10 +2939,12 @@ class EvidenceLoomView extends ItemView {
       },
     ];
     for (const rec of recipes) {
+      const isRecAct = Boolean(rec.match());
       const rb = recipesTrack.createEl("button", {
         type: "button",
-        cls: `el-recipe-chip${rec.match() ? " is-active" : ""}`,
+        cls: `el-recipe-chip${isRecAct ? " is-active" : ""}`,
         text: rec.label,
+        attr: { "aria-pressed": isRecAct ? "true" : "false" },
       });
       setObsTip(rb, rec.tip);
       rb.addEventListener("click", async () => {
@@ -2810,10 +3000,12 @@ class EvidenceLoomView extends ItemView {
       ["mla9", "MLA 9th"],
       ["ieee", "IEEE"],
     ]) {
+      const isStyleAct = s.defaultStyle === id;
       const b = styleGroup.createEl("button", {
         type: "button",
-        cls: `el-cc-pill${s.defaultStyle === id ? " is-active" : ""}`,
+        cls: `el-cc-pill${isStyleAct ? " is-active" : ""}`,
         text: label,
+        attr: { "aria-pressed": isStyleAct ? "true" : "false" },
       });
       b.addEventListener("click", async () => {
         s.defaultStyle = id;
@@ -2851,23 +3043,33 @@ class EvidenceLoomView extends ItemView {
     this.mkActionBtn(actRow, "file-output", `Gate & Export .${this.ui.exportFormat} to Vault`, "Run Provenance Gate and write output into vault", () =>
       this.plugin.runGatedExport(this.ui.exportFormat), true
     );
-    this.mkActionBtn(
-      actRow,
-      "package-plus",
-      `Export .${this.ui.exportFormat} & + Share Kit`,
-      `Run Provenance Gate, export .${this.ui.exportFormat} to vault, and stage directly into the Command Center Share Kit Cart`,
-      async () => {
-        const f = await this.plugin.runGatedExport(this.ui.exportFormat);
-        if (f && f.path) {
-          const paths = [f.path];
-          if (["tex", "qmd", "typ"].includes(this.ui.exportFormat)) {
-            const bibPath = normalizePath(`${this.plugin.settings.outputFolder || "_Manuscripts"}/references.bib`);
-            if (this.app.vault.getAbstractFileByPath(bibPath)) paths.push(bibPath);
-          }
-          await this.plugin.stagePathsInShareKit(paths);
+    const fmtNow = this.ui.exportFormat;
+    const slugForShare = sanitizeFileSlug(this.plugin.state.outline.heading);
+    const targetFileNameForShare = `${slugForShare}.${fmtNow}`;
+    const skCompBtn = actRow.createEl("button", {
+      type: "button",
+      cls: "el-btn el-btn-sm",
+    });
+    bindObsidianShareKitToggle(skCompBtn, this.app, {
+      labelIdle: `🎁 Export .${fmtNow} & + Share Kit`,
+      labelLoaded: `✓ .${fmtNow} in Share Kit`,
+      fileName: targetFileNameForShare,
+      sourcePluginId: "evidence-loom",
+      sourcePluginName: "Evidence Loom",
+      stageId: "l35",
+      tipIdle: `Run Provenance Gate, export .${fmtNow} to vault, and stage into Colleague Share Kit`,
+      tipLoaded: `.${fmtNow} manuscript staged in Share Kit — click again to remove`,
+      buildAssets: async () => {
+        const f = await this.plugin.runGatedExport(fmtNow);
+        if (!f || !f.path) return [];
+        const paths = [f.path];
+        if (["tex", "qmd", "typ"].includes(fmtNow)) {
+          const bibPath = normalizePath(`${this.plugin.settings.outputFolder || "_Manuscripts"}/references.bib`);
+          if (this.app.vault.getAbstractFileByPath(bibPath)) paths.push(bibPath);
         }
-      }
-    );
+        return paths;
+      },
+    });
     this.mkActionBtn(actRow, "download", "Download Copy", "Download compiled manuscript through browser/OS", () => {
       Promise.resolve(this.plugin.downloadExport(this.ui.exportFormat)).catch(() => {});
     });
@@ -2956,17 +3158,14 @@ class EvidenceLoomView extends ItemView {
   }
 
   mkToggleSwitchChip(parent, label, active, onToggle) {
-    const btn = parent.createEl("button", {
-      type: "button",
-      cls: `el-switch-chip${active ? " is-active" : ""}`,
-      attr: { "aria-pressed": active ? "true" : "false" },
-    });
-    const track = btn.createSpan({ cls: "el-switch-track" });
-    track.createSpan({ cls: "el-switch-thumb" });
-    btn.createSpan({ cls: "el-switch-label", text: label });
-    btn.addEventListener("click", () => {
-      onToggle(!active);
-      this.render();
+    return createAvionicsRockerSwitch(parent, {
+      compact: true,
+      label,
+      value: Boolean(active),
+      onChange: (nextVal) => {
+        onToggle(Boolean(nextVal));
+        this.render();
+      },
     });
   }
 
@@ -2980,6 +3179,14 @@ class EvidenceLoomView extends ItemView {
     const health = this.plugin.getSuiteConnections();
     const gate = this.plugin.state.lastGate;
     const assignedItems = this.plugin.getAssignedItems();
+    const slots = this.plugin.getActiveSlots();
+    const uiTheme = getEffectiveUiTheme(this.plugin, body);
+    const m = core.computeEpistemicMeters(assignedItems, {
+      outline: this.plugin.state.outline,
+      evidenceById: this.plugin.state.evidenceById,
+      slots,
+      referenceYear: this.plugin.settings.referenceYear || undefined,
+    });
 
     const previewGate = gate || core.evaluateProvenanceGate(null, assignedItems, {
       minGateScore: this.plugin.settings.minGateScore,
@@ -2987,8 +3194,22 @@ class EvidenceLoomView extends ItemView {
     });
 
     const statusBar = body.createDiv({ cls: "el-gate-hero" });
-    createScoreRing(statusBar, gate ? gate.score : null);
-    const copy = statusBar.createDiv({ cls: "el-meter-hero-copy" });
+    const heroTop = statusBar.createDiv({ cls: "el-hero-top-row" });
+    const gaugeHost = heroTop.createDiv({ cls: "el-semi-gauge-host" });
+    const shownScore = gate ? gate.score : previewGate.score;
+    mountAvionicsSvg(
+      gaugeHost,
+      renderSemicircularAvionicsGaugeSvg({
+        value: shownScore != null ? shownScore : 0,
+        max: 100,
+        displayValue: shownScore != null ? `${shownScore}/100` : "—",
+        subLabel: gate ? String(gate.status || "GATE").toUpperCase() : "PREVIEW",
+        theme: uiTheme,
+        width: 110,
+        height: 64,
+      })
+    );
+    const copy = heroTop.createDiv({ cls: "el-meter-hero-copy" });
     copy.createEl("h4", {
       cls: "el-hero-title",
       text: gate
@@ -3000,9 +3221,10 @@ class EvidenceLoomView extends ItemView {
     copy.createDiv({
       cls: "el-hero-sub",
       text: health.provenance
-        ? "Connected to Layer 4 (Citation Provenance Auditor). Checks live verbatim quotes, page locators, missing refs, and DOI shield."
-        : "Layer 4 (Citation Provenance Auditor) not detected in suite registry. Gate will check local tct_audit metadata only.",
+        ? "Connected to Layer 4 (Citation Provenance). Checks live verbatim quotes, page locators, missing refs, and DOI shield."
+        : "Layer 4 (Citation Provenance) not detected in suite registry. Gate will check local tct_audit metadata only.",
     });
+    this.renderHeroAnnunciatorLamps(statusBar, m, previewGate, "gate");
 
     const gateTrack = body.createDiv({ cls: "aa-edge-track is-emerald el-compiler-track" });
     this.mkActionBtn(gateTrack, "shield-check", "Run Provenance Gate", "Audit staged outline via Layer 4", () =>
@@ -3023,10 +3245,12 @@ class EvidenceLoomView extends ItemView {
       ["block", `Blockers (${blockCnt})`],
       ["warn", `Warnings (${warnCnt})`],
     ]) {
+      const isGateAct = gFilter === fid;
       const fb = gfGrp.createEl("button", {
         type: "button",
-        cls: `el-cc-pill${gFilter === fid ? " is-active" : ""}`,
+        cls: `el-cc-pill${isGateAct ? " is-active" : ""}`,
         text: flbl,
+        attr: { "aria-pressed": isGateAct ? "true" : "false" },
       });
       fb.addEventListener("click", () => {
         this.ui.gateFilter = fid;
@@ -3206,11 +3430,24 @@ class EvidenceLoomView extends ItemView {
     this.mkActionBtn(actRow, "file-output", "Export Response .docx", "Compile IRB-scrubbed Point-by-Point Response to Reviewers Word (.docx)", () => {
       this.plugin.exportRebuttalPacket("docx");
     }, true);
-    const shareRrBtn = this.mkActionBtn(actRow, "package-plus", "Export & Add to Share Cart", "Export IRB-scrubbed Response to Reviewers .docx and stage directly in the Share Kit Cart", async () => {
-      const f = await this.plugin.exportRebuttalPacket("docx");
-      if (f && f.path) await this.plugin.stagePathsInShareKit([f.path]);
+    const shareRrBtn = actRow.createEl("button", {
+      type: "button",
+      cls: "el-btn el-btn-sm is-violet-outline",
     });
-    shareRrBtn.addClass("is-violet-outline");
+    bindObsidianShareKitToggle(shareRrBtn, this.app, {
+      labelIdle: "🎁 Export R&R & + Share Kit",
+      labelLoaded: "✓ R&R in Share Kit",
+      matchItem: (it) => Boolean(it && /-response-to-reviewers\.docx$/i.test(String(it.fileName || it.relPath || ""))),
+      sourcePluginId: "evidence-loom",
+      sourcePluginName: "Evidence Loom",
+      stageId: "l35",
+      tipIdle: "Export IRB-scrubbed Response to Reviewers .docx and stage into Colleague Share Kit",
+      tipLoaded: "Response to Reviewers .docx staged in Share Kit — click again to remove",
+      buildAssets: async () => {
+        const f = await this.plugin.exportRebuttalPacket("docx");
+        return f && f.path ? [f.path] : [];
+      },
+    });
     this.mkActionBtn(actRow, "file-text", "Export .md", "Export Response to Reviewers Markdown note", () => {
       this.plugin.exportRebuttalPacket("md");
     });
@@ -3227,10 +3464,12 @@ class EvidenceLoomView extends ItemView {
       ["verified", `Verified (${summary.counts.verified})`],
       ["addressed", `Addressed (${summary.counts.addressed})`],
     ]) {
+      const isRrStatAct = filterStatus === id;
       const p = filterGroup.createEl("button", {
         type: "button",
-        cls: `el-cc-pill el-rr-status-pill is-rr-${id}${filterStatus === id ? " is-active" : ""}`,
+        cls: `el-cc-pill el-rr-status-pill is-rr-${id}${isRrStatAct ? " is-active" : ""}`,
         text: label,
+        attr: { "aria-pressed": isRrStatAct ? "true" : "false" },
       });
       p.addEventListener("click", () => {
         this.ui.rebuttalStatusFilter = id;
@@ -3247,10 +3486,12 @@ class EvidenceLoomView extends ItemView {
     if (reviewerNames.length > 0) {
       const revTrack = rTracks.createDiv({ cls: "aa-edge-track is-violet el-outline-track" });
       const revGrp = revTrack.createDiv({ cls: "el-track-seg-group" });
+      const isAllRevAct = filterRev === "all";
       const allRevBtn = revGrp.createEl("button", {
         type: "button",
-        cls: `el-cc-pill${filterRev === "all" ? " is-active" : ""}`,
+        cls: `el-cc-pill${isAllRevAct ? " is-active" : ""}`,
         text: `All Reviewers (${rb.cards.length})`,
+        attr: { "aria-pressed": isAllRevAct ? "true" : "false" },
       });
       allRevBtn.addEventListener("click", () => {
         this.ui.rebuttalReviewerFilter = "all";
@@ -3259,10 +3500,12 @@ class EvidenceLoomView extends ItemView {
       reviewerNames.forEach((rn, rIdx) => {
         const rCnt = rb.cards.filter((c) => String(c.reviewer || "").trim() === rn).length;
         const tone = ["is-rev-violet", "is-rev-cyan", "is-rev-amber", "is-rev-emerald"][rIdx % 4];
+        const isRevAct = filterRev === rn;
         const rbBtn = revGrp.createEl("button", {
           type: "button",
-          cls: `el-cc-pill el-rr-rev-pill ${tone}${filterRev === rn ? " is-active" : ""}`,
+          cls: `el-cc-pill el-rr-rev-pill ${tone}${isRevAct ? " is-active" : ""}`,
           text: `${rn} (${rCnt})`,
+          attr: { "aria-pressed": isRevAct ? "true" : "false" },
         });
         rbBtn.addEventListener("click", () => {
           this.ui.rebuttalReviewerFilter = rn;
@@ -3395,18 +3638,29 @@ class EvidenceLoomView extends ItemView {
         await this.plugin.saveState();
       });
 
-      const statusSel = head.createEl("select", {
-        cls: `el-rebuttal-select is-status-${card.status}`,
-        attr: { "aria-label": "Critique status" },
-      });
-      for (const st of core.REBUTTAL_STATUSES) {
-        const opt = statusSel.createEl("option", { value: st, text: st.toUpperCase() });
-        if (card.status === st) opt.selected = true;
-      }
-      statusSel.addEventListener("change", async () => {
-        card.status = statusSel.value;
-        await this.plugin.saveState();
-        this.render();
+      const rrStatusSwatches = {
+        open: "#fb923c",
+        drafted: "#38bdf8",
+        verified: "#a78bfa",
+        addressed: "#34d399",
+      };
+      createAvionicsSelect(head, {
+        app: this.app,
+        compact: true,
+        cls: `el-rebuttal-avio-sel is-status-${card.status}`,
+        heading: "Critique Status",
+        ariaLabel: "Critique status",
+        options: core.REBUTTAL_STATUSES.map((stName) => ({
+          value: stName,
+          label: stName.toUpperCase(),
+          swatchHex: rrStatusSwatches[stName] || "",
+        })),
+        value: card.status,
+        onChange: async (v) => {
+          card.status = v;
+          await this.plugin.saveState();
+          this.render();
+        },
       });
 
       const provInfo = formatAuditPillInfo(card.provenanceStatus);
@@ -3666,18 +3920,20 @@ class EvidenceLoomSettingTab extends PluginSettingTab {
 
     new Setting(containerEl).setName("Pure-JS Compiler").setHeading();
     tagSetting(
-      new Setting(containerEl)
-        .setName("Default CSL citation style")
-        .setDesc("Pure-JS formatter style (zero external Pandoc required).")
-        .addDropdown((d) =>
+      replaceSettingDropdownWithAvionicsSelect(
+        new Setting(containerEl)
+          .setName("Default CSL citation style")
+          .setDesc("Pure-JS formatter style (zero external Pandoc required)."),
+        (d) =>
           d
             .addOption("apa7", "APA 7th")
             .addOption("chicago", "Chicago (Author-Date)")
             .addOption("mla9", "MLA 9th")
             .addOption("ieee", "IEEE")
             .setValue(s.defaultStyle)
-            .onChange(async (v) => { s.defaultStyle = v; await save(); })
-        ),
+            .onChange(async (v) => { s.defaultStyle = v; await save(); }),
+        { app: this.app }
+      ),
       "defaultStyle"
     );
     tagSetting(
@@ -3727,17 +3983,19 @@ class EvidenceLoomSettingTab extends PluginSettingTab {
 
     new Setting(containerEl).setName("Appearance").setHeading();
     tagSetting(
-      new Setting(containerEl)
-        .setName("Workspace theme")
-        .setDesc("Follow Obsidian theme (default), OLED near-black (#05070a), or Light mode.")
-        .addDropdown((d) =>
+      replaceSettingDropdownWithAvionicsSelect(
+        new Setting(containerEl)
+          .setName("Workspace theme")
+          .setDesc("Follow Obsidian theme (default), OLED near-black (#05070a), or Light mode."),
+        (d) =>
           d
             .addOption("oled", "OLED Dark (#05070a)")
             .addOption("light", "Light")
             .addOption("follow", "Follow Obsidian theme")
             .setValue(s.themeMode)
-            .onChange(async (v) => { s.themeMode = v; await save(); this.plugin.refreshViews(); })
-        ),
+            .onChange(async (v) => { s.themeMode = v; await save(); this.plugin.refreshViews(); }),
+        { app: this.app }
+      ),
       "themeMode"
     );
   }

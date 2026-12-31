@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.10] - 2027-01-01
+
+- 100% Wayland zero-<select> custom Avionics selectors across Outline Weaver, Citation Style, Compiler & R&R Rebuttal Studio, 4-Archetype de-pilling (5.5px keys & 4.5px LCD telemetry chips), and 41-module in-suite Component Picker parity.
+
 ## [1.4.9] - 2026-12-31
 
 - Paired Quote Inspector Dual-Open ([Open Note | ⧉] + [Open PDF | ⧉]) pop-out window parity matching Zotero Desktop 1:1, plus atomic .tmp/.bak cross-session Atelier Cart persistence.
