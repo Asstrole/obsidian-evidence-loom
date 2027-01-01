@@ -11,11 +11,11 @@
 <img src="docs/layer-badge.svg" height="26" alt="L3.5 · DRAFTING">
 
 <p><strong>Layer 3.5 · Manuscript Drafting &amp; Compiler Suite Plugin for Aporia Atelier</strong><br>
-<sub>Obsidian (Desktop &amp; Mobile) · <code>v1.4.4</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/zotero-evidence-loom">Zotero 7–11 Edition</a></sub></p>
+<sub>Obsidian (Desktop &amp; Mobile) · <code>v1.4.11</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/zotero-evidence-loom">Zotero 7–11 Edition</a></sub></p>
 
 <p><sub><a href="https://github.com/Asstrole/obsidian-taxonomy-zotero-sync">L0 · Zotero Desk</a> · <a href="https://github.com/Asstrole/zotero-library-sentinel">L0 · Sentinel</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-notetaker">L1 · Note-Taker</a> · <a href="https://github.com/Asstrole/obsidian-qualitative-studio">L1.5 · Qualitative</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-triage">L2 · Triage</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-constellation">L3 · Constellation</a> · <strong>L3.5 · Loom</strong> · <a href="https://github.com/Asstrole/obsidian-citation-provenance">L4 · Provenance</a> · <a href="https://github.com/Asstrole/obsidian-atelier-organon">L5 · Organon</a> · <a href="https://github.com/Asstrole/obsidian-vault-fleet-sync">Fleet Sync</a> · <a href="https://github.com/Asstrole/aporia-atelier-mcp">MCP</a></sub></p>
 
-<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v140">What's New</a> · <a href="#installation--privacy">Install</a> · <a href="#60-second-workflow">60s Demo &amp; Quick Start</a> · <a href="#key-capabilities">Features</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
+<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v1411">What's New</a> · <a href="#installation--privacy">Install</a> · <a href="#60-second-workflow">60s Demo &amp; Quick Start</a> · <a href="#key-capabilities">Features</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
 
 </div>
 
@@ -41,6 +41,11 @@
 ![Epistemic Meters, Layer 4 Pre-Submission Gate & Pure-JS Compiler](docs/meters-and-compiler.svg)
 
 ![Peer-Review R&R Rebuttal Studio & OOXML Response Compiler](docs/rebuttal-studio-preview.svg)
+
+### What's New in v1.4.11
+
+- **Paired Quote Inspector Dual-Open (`[Open Note | ⧉]` + `[Open PDF | ⧉]`) & `100%` Wayland Zero-`<select>` Avionics Selectors:** Added joined `[Open Note | ⧉]` and `[Open PDF | ⧉]` pop-out window clusters matching Zotero Desktop `1:1`, replaced all native HTML `<select>` menus across Outline Weaver, Citation Style, Compiler, and R&R Rebuttal Studio with Dark/Light Avionics custom selectors (with Modal `Escape`-key popover isolation), and applied 4-Archetype de-pilling (`5.5px` keys & `4.5px` recessed LCD telemetry chips).
+- **Atomic `.tmp`/`.bak` Cross-Session `[🛒]` Atelier Cart Persistence & Upgraded `[?]` Studio Guides:** Synced crash-safe `.tmp`/`.bak` Atelier Cart persistence with `6-Bay` Studio Cards & 2-way latched `● ✓ Share Kit` toggles, synced the `41`-module in-suite Organon Component Picker, and refreshed in-suite `[?]` Visual Studio Guides.
 
 ### What's New in v1.4.0
 
@@ -97,7 +102,7 @@ Evidence Loom registers on `window.__researcherSuiteRegistry` as:
 - `id`: `"evidence-loom"`
 - `name`: `"Evidence Loom"`
 - `layer`: `3.5`
-- `version`: `"1.4.0"`
+- `version`: `"1.4.11"`
 - Exports: `getHealth()`, `compileManuscript(format, opts)`, `computeMeters(opts)`, `getActions()`
 
 It gracefully connects to `taxonomy-notetaker` (Layer 1 palette), `taxonomy-constellation` (Layer 3 bridges), and `citation-provenance` (Layer 4 gate) when installed, and works cleanly standalone if none are present.
@@ -116,14 +121,14 @@ npm run check
 Machine-readable citation metadata is available in [`CITATION.cff`](CITATION.cff) (used by GitHub's *Cite this repository* sidebar), and offline test scope plus Public Beta limitations are documented in [`TESTING.md`](TESTING.md).
 
 **APA 7th Edition (§10.10 Computer Software):**
-> Aporia Atelier. (2026). *Evidence Loom* (Version 1.4.0) [Computer software]. https://github.com/Asstrole/obsidian-evidence-loom
+> Aporia Atelier. (2026). *Evidence Loom* (Version 1.4.11) [Computer software]. https://github.com/Asstrole/obsidian-evidence-loom
 
 **BibTeX:**
 ```bibtex
 @software{aporia_atelier_obsidian_evidence_loom_2026,
   author  = {{Aporia Atelier}},
   title   = {Evidence Loom},
-  version = {1.4.0},
+  version = {1.4.11},
   year    = {2026},
   url     = {https://github.com/Asstrole/obsidian-evidence-loom},
   license = {MIT}
