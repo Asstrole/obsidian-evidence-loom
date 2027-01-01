@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.12] - 2027-01-01
+
+- **Illuminated Copper-Amber Avionics Active Workspace Channel Tabs:** Upgraded `.el-cc-tab-btn.is-active` across Outline Loom, Evidence Meters, Pre-Submission Gate, Compiler, and R&R Rebuttal Studio with a `2.5px` glowing Copper-Amber bottom rail, stage-tinted rim, and vertical gradient illumination.
+- **Slim Avionics Sidebar Accordion Sync & Native Top-Tab Click-to-Fold:** Synced the `9`-way single-line sidebar accordion rack, content-aware bounded sidebar height auto-fit, dynamic `.status-bar` bottom clearance, and VS-Code-style click-to-fold on native Obsidian sidebar icon strips.
+
 ## [1.4.11] - 2027-01-01
 
 - Synced 17-way Pipeline & Visual Studio Guide catalog (api._rev = 5: L0 Living Frontier/Chaser, L3 5-Lens Synthesis Matrix, L5 41-Module Picker) and updated GitHub README documentation & APA 7 / BibTeX metadata.
